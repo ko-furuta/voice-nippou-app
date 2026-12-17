@@ -99,7 +99,7 @@
       transition: width 0.25s ease;
     }
     .question-text {
-      font-size: 1.45rem;
+      font-size: 1.65rem;
       font-weight: 700;
       margin: 0 0 6px;
       color: #111827;
@@ -281,7 +281,6 @@
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
       <span class="badge" id="sheetBadge">読み込み中...</span>
-      <button class="toggle-btn" id="ttsToggleBtn" onclick="toggleTTS()">🔊 音声読み上げ：ON</button>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
   </header>
@@ -313,12 +312,12 @@
     <div class="card center hidden" id="startCard">
       <h2 style="margin-top:0;">日報の音声入力をはじめます</h2>
       <p style="color:var(--muted); margin-bottom:20px;">
-        アプリが順番に質問を読み上げます。<br>
-        マイクに向かって声で答えるだけで、テスト用スプレッドシートの空き行に自動入力されます。
+        画面に質問が順番に表示されます（読み上げ待ち時間なし）。<br>
+        表示された質問に声で答えるか、ボタンをタップするだけでスプレッドシートへ自動入力されます。
       </p>
       <div class="notice" id="browserNotice" style="text-align:left; display:none;"></div>
       <button class="btn btn-primary" style="font-size:1.2rem; padding:16px 36px;" onclick="startSession()">
-        🎤 音声ヒアリングを開始する
+        🎤 入力を開始する
       </button>
       <p style="font-size:0.82rem; color:var(--muted); margin-top:14px;">
         ※ Chrome / Edge 推奨。マイクが使えない場合でも、画面のボタン・キーボード入力だけで登録できます。
@@ -329,7 +328,7 @@
     <div class="card hidden" id="wizardCard">
       <div class="progress-wrap">
         <span id="stepLabel">ステップ 1 / 10</span>
-        <span id="currentMeta"></span>
+        <span style="display:flex;align-items:center;gap:8px;"><label style="font-size:0.82rem;">📅 <input type="date" id="inlineDatePicker" onchange="onInlineDateChange(this.value)" style="padding:2px 6px;border:1px solid #d1d5db;border-radius:6px;font-size:0.82rem;"></label><span id="currentMeta"></span></span>
       </div>
       <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
 
@@ -351,7 +350,6 @@
       <div class="actions">
         <button class="btn btn-secondary" id="prevBtn" onclick="prevStep()">← 戻る</button>
         <div style="display:flex; gap:8px;">
-          <button class="btn btn-secondary" onclick="speakCurrentQuestion()">🔊 もう一度聞く</button>
           <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">次へ →</button>
         </div>
       </div>
@@ -401,7 +399,7 @@
   <script>
     // ===== 状態管理 =====
     let INIT_DATA = null;
-    let ttsEnabled = true;
+    let ttsEnabled = false;
     let recognition = null;
     let isListening = false;
     let queue = []; // 1人分の複数工程リスト
@@ -718,18 +716,10 @@
     }
 
     function speak(text, autoListenAfter) {
-      if (!ttsEnabled || !window.speechSynthesis || !text) {
-        if (autoListenAfter) startMicSafe();
-        return;
+      // 音声読み上げなし（画面の文字質問のみ）。待ち時間ゼロで即マイク待機へ
+      if (autoListenAfter) {
+        setTimeout(startMicSafe, 120);
       }
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ja-JP';
-      u.rate = 1.05;
-      u.onend = function () {
-        if (autoListenAfter) startMicSafe();
-      };
-      window.speechSynthesis.speak(u);
     }
 
     function startMicSafe() {
@@ -754,7 +744,7 @@
     function startSession() {
       queue = [];
       current = createEmptyRecord(INIT_DATA.todayStr, '');
-      stepIndex = 0;
+      stepIndex = 1; // 日付は今日を初期セットし、作業者名から即スタート
       showOnly('wizardCard');
       renderStep(true);
     }
@@ -767,6 +757,8 @@
       showOnly('wizardCard');
       renderStep(true);
     }
+
+    function onInlineDateChange(val) { if (val) current.date = val; }
 
     function resetForNextPerson() {
       startSession();
@@ -823,10 +815,12 @@
     // ===== ステップ描画 =====
     function renderStep(shouldSpeak) {
       const step = STEPS[stepIndex];
-      document.getElementById('stepLabel').textContent = 'ステップ ' + (stepIndex + 1) + ' / ' + STEPS.length;
-      document.getElementById('progressFill').style.width = (((stepIndex + 1) / STEPS.length) * 100) + '%';
+      document.getElementById('stepLabel').textContent = 'ステップ ' + stepIndex + ' / ' + (STEPS.length - 1);
+      document.getElementById('progressFill').style.width = ((stepIndex / (STEPS.length - 1)) * 100) + '%';
       document.getElementById('currentMeta').textContent = queue.length > 0 ? ('入力済み: ' + queue.length + '工程') : '';
-      document.getElementById('prevBtn').disabled = stepIndex === 0;
+      document.getElementById('prevBtn').disabled = stepIndex <= 1;
+      const dp = document.getElementById('inlineDatePicker');
+      if (dp) dp.value = current.date || INIT_DATA.todayStr;
 
       // 入力済みサマリーバッジ
       const pills = [];
@@ -1059,7 +1053,7 @@
           document.getElementById('mainInput').value = res.match;
           current.worker = res.match;
           document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + res.match;
-          setTimeout(nextStep, 550);
+          setTimeout(nextStep, 200);
         } else if (res.candidates && res.candidates.length > 1) {
           document.getElementById('mainInput').value = '';
           renderWorkerChips('', res.candidates);
@@ -1093,7 +1087,7 @@
           const val = step.type === 'numberBlankable' ? '' : 0;
           document.getElementById('mainInput').value = val;
           current[step.id] = val;
-          setTimeout(nextStep, 450);
+          setTimeout(nextStep, 180);
           return;
         }
         const num = (step.id === 'shiftMin' || step.id === 'idleMin' || step.id === 'inspectionMin')
@@ -1103,7 +1097,7 @@
           document.getElementById('mainInput').value = num;
           current[step.id] = num;
           document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + num;
-          setTimeout(nextStep, 550);
+          setTimeout(nextStep, 200);
         }
         return;
       }
@@ -1198,7 +1192,7 @@
     function prevStep() {
       if (isListening && recognition) recognition.stop();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
-      if (stepIndex > 0) {
+      if (stepIndex > 1) {
         stepIndex--;
         renderStep(false);
       }
