@@ -931,7 +931,7 @@
               nextStep();
             } else {
               const el = document.getElementById('mainInput');
-              el.value = el.value ? (el.value + '、' + r) : r;
+              el.value = r;
             }
           }, false);
         });
@@ -1122,18 +1122,25 @@
       }
 
       if (step.type === 'reason') {
+        const el = document.getElementById('mainInput');
+        if (norm === 'けして' || norm === '消して' || norm === 'くりあ' || norm === 'クリア') {
+          el.value = '';
+          document.getElementById('transcriptBox').textContent = 'クリアしました。もう一度話してください。';
+          setTimeout(startMicSafe, 300);
+          return;
+        }
         if (isNoneWord(norm)) {
           const m = calcMetrics(current);
           if (!m.needsReason) {
-            document.getElementById('mainInput').value = '';
+            el.value = '';
             nextStep();
             return;
           }
         }
-        const el = document.getElementById('mainInput');
-        el.value = el.value ? (el.value + '、' + text) : text;
+        // 追記せず上書き（入れ替え）する
+        el.value = text;
         document.getElementById('transcriptBox').textContent =
-          '入力済み：「' + el.value + '」（合っていれば「はい」「次へ」と声でOK）';
+          '入力済み：「' + el.value + '」（合っていれば「はい」「次へ」、直す場合はそのまま言い直してください）';
         setTimeout(startMicSafe, 350);
         return;
       }
