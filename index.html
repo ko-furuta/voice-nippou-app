@@ -412,6 +412,7 @@
     // すべて接続先GAS APIから動的取得（公開HTMLには社名・個人名・URLを一切保持しない）
     let ALLOWED_REASONS = [];
     let ALLOWED_REPORT_TO = [];
+    let REPORT_TO_ALIASES = {};
     let WORKER_ALIASES = {};
 
     function matchAllowedReason(text) {
@@ -425,14 +426,70 @@
       return null;
     }
 
+    function simplifyKanjiVariants(str) {
+      return normalizeText(String(str || '').replace(/（[^）]*）|\([^)]*\)/g, ''))
+        .replace(/濱/g, '浜')
+        .replace(/槇/g, '槙')
+        .replace(/澤/g, '沢')
+        .replace(/[邊邉]/g, '辺')
+        .replace(/[齊齋]/g, '斉')
+        .replace(/櫻/g, '桜')
+        .replace(/髙/g, '高')
+        .replace(/﨑/g, '崎');
+    }
+
     function matchAllowedReportTo(text) {
-      const q = normalizeText(text).replace(/さん$/, '');
+      const raw = String(text || '').trim();
+      const q = simplifyKanjiVariants(raw).replace(/(さん|さま|様|です|に報告|へ報告|報告)$/, '');
       if (!q || !ALLOWED_REPORT_TO.length) return null;
+
+      // 1. 番号指定（例：「1番」「7」「11ばん」「七番」）
+      const numMatch = q.match(/^(\d{1,2})(番|ばん)?$/);
+      if (numMatch) {
+        const idx = Number(numMatch[1]) - 1;
+        if (idx >= 0 && idx < ALLOWED_REPORT_TO.length) return ALLOWED_REPORT_TO[idx];
+      }
+      const kNum = parseNumberFromSpeech(q.replace(/(番|ばん)$/, ''));
+      if (kNum !== null && /(番|ばん)$/.test(q) && kNum >= 1 && kNum <= ALLOWED_REPORT_TO.length) {
+        return ALLOWED_REPORT_TO[kNum - 1];
+      }
+
+      // 2. 報告先リスト直接一致（カッコ除去＆旧字体→新字体吸収）
       for (let i = 0; i < ALLOWED_REPORT_TO.length; i++) {
         const who = ALLOWED_REPORT_TO[i];
-        const wn = normalizeText(who).replace(/さん$/, '');
-        if (wn === q || wn.indexOf(q) >= 0 || q.indexOf(wn) >= 0) return who;
+        const wn = simplifyKanjiVariants(who).replace(/さん$/, '');
+        if (wn && (wn === q || wn.indexOf(q) >= 0 || q.indexOf(wn) >= 0)) return who;
       }
+
+      // 3. APIからの報告先専用辞書（reportToAliases）
+      for (let i = 0; i < ALLOWED_REPORT_TO.length; i++) {
+        const who = ALLOWED_REPORT_TO[i];
+        const aliases = REPORT_TO_ALIASES[who] || [];
+        if (aliases.some(function (a) {
+          const an = simplifyKanjiVariants(a);
+          return an && (an === q || q.indexOf(an) >= 0);
+        })) return who;
+      }
+
+      // 4. APIからの作業者辞書（WORKER_ALIASES）の苗字・一意キーを自動流用
+      for (let i = 0; i < ALLOWED_REPORT_TO.length; i++) {
+        const who = ALLOWED_REPORT_TO[i];
+        const baseName = simplifyKanjiVariants(who).replace(/さん$/, '');
+        if (!baseName) continue;
+        for (const wKey in WORKER_ALIASES) {
+          const wParts = String(wKey).trim().split(/[\s　]+/).filter(Boolean);
+          const wSurname = wParts.length ? simplifyKanjiVariants(wParts[0]) : '';
+          if (wSurname === baseName) {
+            const wa = WORKER_ALIASES[wKey];
+            const keys = [].concat(wa.unique || [], wa.surname || []);
+            if (keys.some(function (k) {
+              const kn = simplifyKanjiVariants(k);
+              return kn && (kn === q || q.indexOf(kn) >= 0);
+            })) return who;
+          }
+        }
+      }
+
       return null;
     }
 
@@ -556,7 +613,7 @@
         id: 'rework',
         title: '手直し・不具合の報告はありましたか？',
         prompt: '手直しや不具合の報告はありましたか？',
-        sub: 'ある場合は、報告日と報告先を入力してください。',
+        sub: '報告先の名前か番号（例：「1番」「7番」）を声で言うか、下のボタンから選んでください（なければ「なし」）。',
         type: 'rework'
       }
     ];
@@ -636,6 +693,7 @@
 
     function onInitSuccess(data) {
       INIT_DATA = data;
+      if (data.reportToAliases && typeof data.reportToAliases === "object") REPORT_TO_ALIASES = data.reportToAliases;
       ALLOWED_REASONS = Array.isArray(data.allowedReasons) ? data.allowedReasons : [];
       ALLOWED_REPORT_TO = Array.isArray(data.allowedReportTo) ? data.allowedReportTo : [];
       WORKER_ALIASES = (data.workerAliases && typeof data.workerAliases === 'object') ? data.workerAliases : {};
@@ -985,10 +1043,11 @@
           current.reportTo = '';
           nextStep();
         }, false);
-        ALLOWED_REPORT_TO.forEach(function (who) {
-          addChip(chipsArea, who, function () {
+        ALLOWED_REPORT_TO.forEach(function (who, idx) {
+          addChip(chipsArea, (idx + 1) + '. ' + who, function () {
             document.getElementById('reworkDateInput').value = current.date || INIT_DATA.todayStr;
             document.getElementById('reportToInput').value = who;
+            nextStep();
           }, current.reportTo === who);
         });
       }
@@ -1203,12 +1262,19 @@
           nextStep();
           return;
         }
-        document.getElementById('reworkDateInput').value = current.date || INIT_DATA.todayStr;
         const matchedW = matchAllowedReportTo(text);
-        document.getElementById('reportToInput').value = matchedW || text;
-        document.getElementById('transcriptBox').textContent =
-          '報告先：「' + (matchedW || text) + '」（合っていれば「はい」「次へ」と声でOK）';
-        scheduleMicRestart(250);
+        if (matchedW) {
+          document.getElementById('reworkDateInput').value = current.date || INIT_DATA.todayStr;
+          document.getElementById('reportToInput').value = matchedW;
+          document.getElementById('transcriptBox').textContent =
+            '聞き取り：「' + text + '」→ 報告先：' + matchedW + '（合っていれば「はい」「次へ」と声でOK）';
+          scheduleMicRestart(250);
+        } else {
+          document.getElementById('reportToInput').value = '';
+          document.getElementById('transcriptBox').textContent =
+            '聞き取り：「' + text + '」に一致する報告先が見つかりませんでした。名前または番号（1番〜' + ALLOWED_REPORT_TO.length + '番）でもう一度お話しください。';
+          scheduleMicRestart(250);
+        }
         return;
       }
     }
