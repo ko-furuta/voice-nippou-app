@@ -1015,15 +1015,32 @@
 
     function filterProcessChips(val) { renderProcessChips(val); }
 
+    function isConfirmWord(norm) {
+      return /^(はい|はい。|ok|おっけー|オッケー|おけ|次|つぎ|次へ|つぎへ|合ってます|あってます|あってる|合ってる|いいよ|いいです|それで|それでいい|よし|決定|進む|すすむ)$/.test(norm);
+    }
+
     // ===== 音声回答の解析 =====
     function handleVoiceResult(text) {
       const norm = normalizeText(text);
-      if (norm === 'もどる' || norm === 'やりなおし' || norm === 'まえへ') {
+      if (norm === 'もどる' || norm === 'やりなおし' || norm === 'まえへ' || norm === '戻る') {
         prevStep();
         return;
       }
 
       const step = STEPS[stepIndex];
+      // すでに入力欄に値が入っている状態で「はい」「次へ」「OK」「合ってます」と言えば声で確定して次へ
+      if (isConfirmWord(norm) && step.type !== 'date') {
+        if (step.type === 'rework') {
+          nextStep();
+          return;
+        }
+        const el = document.getElementById('mainInput');
+        if (el && el.value.trim() !== '') {
+          nextStep();
+          return;
+        }
+      }
+
       if (step.type === 'date') {
         if (/^(はい|ok|おっけー|きょう|今日|つぎ|次)/.test(norm)) {
           nextStep();
@@ -1075,9 +1092,11 @@
           document.getElementById('mainInput').value = best;
           current.process = best;
           document.getElementById('transcriptBox').textContent =
-            '聞き取り：「' + text + '」→ 候補1位：' + best + '（合っていれば「次へ」、違えば下からタップ）';
+            '聞き取り：「' + text + '」→ 候補1位：' + best + '（合っていれば「はい」「次へ」と声でOK！違えば言い直すか下からタップ）';
+          setTimeout(startMicSafe, 350);
         } else {
           document.getElementById('mainInput').value = text;
+          setTimeout(startMicSafe, 350);
         }
         return;
       }
@@ -1113,6 +1132,9 @@
         }
         const el = document.getElementById('mainInput');
         el.value = el.value ? (el.value + '、' + text) : text;
+        document.getElementById('transcriptBox').textContent =
+          '入力済み：「' + el.value + '」（合っていれば「はい」「次へ」と声でOK）';
+        setTimeout(startMicSafe, 350);
         return;
       }
 
@@ -1124,7 +1146,11 @@
           return;
         }
         document.getElementById('reworkDateInput').value = current.date || INIT_DATA.todayStr;
-        document.getElementById('reportToInput').value = text;
+        const matchedW = matchAllowedReportTo(text);
+        document.getElementById('reportToInput').value = matchedW || text;
+        document.getElementById('transcriptBox').textContent =
+          '報告先：「' + (matchedW || text) + '」（合っていれば「はい」「次へ」と声でOK）';
+        setTimeout(startMicSafe, 350);
         return;
       }
     }
