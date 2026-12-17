@@ -522,7 +522,7 @@
         id: 'totalCount',
         title: '総合計（完成品＋不良）は何個？',
         prompt: '総合計は何個ですか？',
-        sub: '完成品と不良を合わせた総数を教えてください。',
+        sub: '「370」「370個」どちらでもOKです（1〜10の小さい数は「1個」「5個」と付けると認識が安定します）。',
         type: 'number',
         required: true,
         presets: []
@@ -1163,7 +1163,7 @@
           document.getElementById('mainInput').value = num;
           current[step.id] = num;
           document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + num;
-          setTimeout(nextStep, 200);
+          setTimeout(nextStep, 380);
         } else {
           document.getElementById('transcriptBox').textContent =
             '聞き取り：「' + text + '」から数字を読み取れませんでした。もう一度お話しください。';
@@ -1569,18 +1569,56 @@
     }
 
     function parseNumberFromSpeech(text) {
-      const s = String(text).normalize('NFKC').replace(/[,、\s]/g, '');
+      let s = String(text || '').normalize('NFKC').replace(/[,、。\s　]/g, '');
+      if (!s) return null;
+
+      // 1. 半角数字が含まれていれば優先抽出（例: "1,050個", "370", "0個"）
       const m = s.match(/\d+/);
       if (m) return Number(m[0]);
-      // 簡易漢数字対応（ゼロ〜九十九程度）
-      const map = { '零':0,'〇':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9 };
-      if (s === '十') return 10;
-      const km = s.match(/^([一二三四五六七八九])?十([一二三四五六七八九])?/);
-      if (km) {
-        return (km[1] ? map[km[1]] : 1) * 10 + (km[2] ? map[km[2]] : 0);
+
+      // 2. 日本語音声認識でよくある「個数」誤変換・読み仮名（0〜10）を吸収
+      const exactDict = {
+        'ぜろ':0,'ゼロ':0,'れい':0,'零':0,'〇':0,'ぜろこ':0,'ゼロコ':0,'ゼロ個':0,'れいこ':0,
+        'いっこ':1,'イッコ':1,'一個':1,'一行':1,'ひとつ':1,'一つ':1,'いち':1,'イチ':1,
+        'にこ':2,'ニコ':2,'二個':2,'ふたつ':2,'二つ':2,'に':2,
+        'さんこ':3,'サンコ':3,'三個':3,'参考':3,'産後':3,'みっつ':3,'三つ':3,'さん':3,
+        'よんこ':4,'ヨンコ':4,'四個':4,'よっつ':4,'四つ':4,'よん':4,'しこ':4,
+        'ごこ':5,'ゴコ':5,'五個':5,'午後':5,'いつつ':5,'五つ':5,'ご':5,
+        'ろっこ':6,'ロッコ':6,'六個':6,'むっつ':6,'六つ':6,'ろく':6,
+        'ななこ':7,'ナナコ':7,'七個':7,'ななつ':7,'七つ':7,'なな':7,'しち':7,
+        'はっこ':8,'ハッコ':8,'八個':8,'発行':8,'発酵':8,'やっつ':8,'八つ':8,'はち':8,
+        'きゅうこ':9,'キュウコ':9,'九個':9,'ここのつ':9,'九つ':9,'きゅう':9,
+        'じゅっこ':10,'じっこ':10,'十個':10,'とお':10,'十':10,'じゅう':10,'銃':10
+      };
+      if (exactDict[s] !== undefined) return exactDict[s];
+
+      // 3. 末尾の単位（個・こ・コ・つ・本・枚・分・ふん・ぷん等）を外してから漢数字（0〜9999）を解析
+      s = s.replace(/(個|こ|コ|つ|本|枚|件|分|ふん|ぷん)+$/, '');
+      if (exactDict[s] !== undefined) return exactDict[s];
+      return parseKanjiInt(s);
+    }
+
+    function parseKanjiInt(s) {
+      if (!s) return null;
+      const digits = { '零':0,'〇':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9 };
+      const units = { '千':1000,'百':100,'十':10 };
+      let total = 0;
+      let cur = 0;
+      let matchedAny = false;
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (digits[ch] !== undefined) {
+          cur = cur * 10 + digits[ch];
+          matchedAny = true;
+        } else if (units[ch] !== undefined) {
+          total += (cur === 0 ? 1 : cur) * units[ch];
+          cur = 0;
+          matchedAny = true;
+        } else {
+          return null;
+        }
       }
-      if (s.length === 1 && map[s] !== undefined) return map[s];
-      return null;
+      return matchedAny ? (total + cur) : null;
     }
 
     function getOffsetDateStr(isoStr, days) {
