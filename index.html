@@ -402,6 +402,9 @@
     let ttsEnabled = false;
     let recognition = null;
     let isListening = false;
+    let pendingMicRestart = false;
+    let micPausedByUser = false;
+    let noSpeechRetries = 0;
     let queue = []; // 1人分の複数工程リスト
     let current = {};
     let stepIndex = 0;
@@ -679,17 +682,34 @@
 
       recognition.onstart = function () {
         isListening = true;
+        pendingMicRestart = false;
         document.getElementById('micBtn').classList.add('listening');
         document.getElementById('micStatus').textContent = '聞いています... お話しください';
       };
       recognition.onend = function () {
         isListening = false;
         document.getElementById('micBtn').classList.remove('listening');
+        if (pendingMicRestart && !micPausedByUser && !document.getElementById('wizardCard').classList.contains('hidden')) {
+          pendingMicRestart = false;
+          document.getElementById('micStatus').textContent = 'もう一度聞いています...';
+          setTimeout(startMicSafe, 180);
+          return;
+        }
         document.getElementById('micStatus').textContent = 'マイクボタンを押して話してください';
       };
       recognition.onerror = function (e) {
         isListening = false;
         document.getElementById('micBtn').classList.remove('listening');
+        if (e.error === 'no-speech' && !micPausedByUser && noSpeechRetries < 2 && !document.getElementById('wizardCard').classList.contains('hidden')) {
+          noSpeechRetries++;
+          pendingMicRestart = true;
+          document.getElementById('micStatus').textContent = '声が聞き取れませんでした。もう一度お話しください...';
+          return;
+        }
+        if (e.error === 'aborted' && pendingMicRestart) {
+          return;
+        }
+        pendingMicRestart = false;
         document.getElementById('micStatus').textContent = '音声認識エラー（' + e.error + '）。もう一度押すか手入力してください。';
       };
       recognition.onresult = function (event) {
@@ -704,6 +724,7 @@
         box.classList.add('visible');
         box.textContent = '聞き取り：' + (finalText || interim);
         if (finalText) {
+          noSpeechRetries = 0;
           handleVoiceResult(finalText.trim());
         }
       };
@@ -718,13 +739,26 @@
     function speak(text, autoListenAfter) {
       // 音声読み上げなし（画面の文字質問のみ）。待ち時間ゼロで即マイク待機へ
       if (autoListenAfter) {
-        setTimeout(startMicSafe, 120);
+        scheduleMicRestart(150);
       }
     }
 
     function startMicSafe() {
-      if (!recognition || isListening) return;
+      if (!recognition || micPausedByUser) return;
+      if (isListening) {
+        pendingMicRestart = true;
+        return;
+      }
       try { recognition.start(); } catch (e) {}
+    }
+
+    function scheduleMicRestart(delayMs) {
+      if (!recognition || micPausedByUser) return;
+      if (isListening) {
+        pendingMicRestart = true;
+      } else {
+        setTimeout(startMicSafe, delayMs || 220);
+      }
     }
 
     function toggleMic() {
@@ -734,8 +768,12 @@
       }
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (isListening) {
+        micPausedByUser = true;
+        pendingMicRestart = false;
         recognition.stop();
       } else {
+        micPausedByUser = false;
+        noSpeechRetries = 0;
         startMicSafe();
       }
     }
@@ -814,6 +852,9 @@
 
     // ===== ステップ描画 =====
     function renderStep(shouldSpeak) {
+      micPausedByUser = false;
+      noSpeechRetries = 0;
+      pendingMicRestart = false;
       const step = STEPS[stepIndex];
       document.getElementById('stepLabel').textContent = 'ステップ ' + stepIndex + ' / ' + (STEPS.length - 1);
       document.getElementById('progressFill').style.width = ((stepIndex / (STEPS.length - 1)) * 100) + '%';
@@ -1078,8 +1119,11 @@
             '「' + text + '」の候補が' + res.candidates.length + '名あります。下の名前か番号を言うか、ボタンを選んでください。';
           speak('候補が' + res.candidates.length + '名あります。下の名前か番号を教えてください。', true);
         } else {
-          document.getElementById('mainInput').value = text;
-          renderWorkerChips(text);
+          document.getElementById('mainInput').value = '';
+          renderWorkerChips('');
+          document.getElementById('transcriptBox').textContent =
+            '聞き取り：「' + text + '」に一致する作業者が見つかりませんでした。もう一度お話しください（苗字または番号でもOK）';
+          scheduleMicRestart(250);
         }
         return;
       }
@@ -1093,10 +1137,13 @@
           current.process = best;
           document.getElementById('transcriptBox').textContent =
             '聞き取り：「' + text + '」→ 候補1位：' + best + '（合っていれば「はい」「次へ」と声でOK！違えば言い直すか下からタップ）';
-          setTimeout(startMicSafe, 350);
+          scheduleMicRestart(250);
         } else {
-          document.getElementById('mainInput').value = text;
-          setTimeout(startMicSafe, 350);
+          document.getElementById('mainInput').value = '';
+          renderProcessChips('');
+          document.getElementById('transcriptBox').textContent =
+            '聞き取り：「' + text + '」に一致する工程が見つかりませんでした。もう一度お話しください（下のボタンからも選べます）';
+          scheduleMicRestart(250);
         }
         return;
       }
@@ -1117,6 +1164,10 @@
           current[step.id] = num;
           document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + num;
           setTimeout(nextStep, 200);
+        } else {
+          document.getElementById('transcriptBox').textContent =
+            '聞き取り：「' + text + '」から数字を読み取れませんでした。もう一度お話しください。';
+          scheduleMicRestart(250);
         }
         return;
       }
@@ -1126,7 +1177,7 @@
         if (norm === 'けして' || norm === '消して' || norm === 'くりあ' || norm === 'クリア') {
           el.value = '';
           document.getElementById('transcriptBox').textContent = 'クリアしました。もう一度話してください。';
-          setTimeout(startMicSafe, 300);
+          scheduleMicRestart(220);
           return;
         }
         if (isNoneWord(norm)) {
@@ -1141,7 +1192,7 @@
         el.value = text;
         document.getElementById('transcriptBox').textContent =
           '入力済み：「' + el.value + '」（合っていれば「はい」「次へ」、直す場合はそのまま言い直してください）';
-        setTimeout(startMicSafe, 350);
+        scheduleMicRestart(250);
         return;
       }
 
@@ -1157,7 +1208,7 @@
         document.getElementById('reportToInput').value = matchedW || text;
         document.getElementById('transcriptBox').textContent =
           '報告先：「' + (matchedW || text) + '」（合っていれば「はい」「次へ」と声でOK）';
-        setTimeout(startMicSafe, 350);
+        scheduleMicRestart(250);
         return;
       }
     }
@@ -1209,6 +1260,7 @@
     }
 
     function nextStep() {
+      pendingMicRestart = false;
       if (isListening && recognition) recognition.stop();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (!readCurrentInputToState()) return;
@@ -1223,6 +1275,7 @@
     }
 
     function prevStep() {
+      pendingMicRestart = false;
       if (isListening && recognition) recognition.stop();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (stepIndex > 1) {
