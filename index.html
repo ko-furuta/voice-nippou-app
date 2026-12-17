@@ -1,0 +1,1523 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>日報 音声入力アプリ</title>
+  <style>
+    :root {
+      --primary: #1f4e79;
+      --primary-light: #e8f1fa;
+      --accent: #d9534f;
+      --ok: #1e7e34;
+      --ok-bg: #e6f4ea;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.85rem;
+    }
+    .badge {
+      background: rgba(255,255,255,0.18);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+    }
+    .toggle-btn {
+      background: #fff;
+      color: var(--primary);
+      border: none;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.82rem;
+    }
+    .container {
+      max-width: 820px;
+      margin: 18px auto 40px;
+      padding: 0 14px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .progress-bar {
+      height: 8px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+    .question-text {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin: 0 0 6px;
+      color: #111827;
+    }
+    .question-sub {
+      font-size: 0.92rem;
+      color: var(--muted);
+      margin: 0 0 18px;
+    }
+    .mic-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+    .mic-btn {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 2.2rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(31,78,121,0.35);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .mic-btn:hover { transform: scale(1.04); }
+    .mic-btn.listening {
+      background: var(--accent);
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(217,83,79,0.55); }
+      70% { box-shadow: 0 0 0 18px rgba(217,83,79,0); }
+      100% { box-shadow: 0 0 0 0 rgba(217,83,79,0); }
+    }
+    .mic-status {
+      font-size: 0.9rem;
+      color: var(--muted);
+      min-height: 1.4em;
+      text-align: center;
+    }
+    .transcript-box {
+      width: 100%;
+      background: #f9fafb;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      color: #374151;
+      display: none;
+    }
+    .transcript-box.visible { display: block; }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .input-row input, .input-row textarea {
+      flex: 1;
+      padding: 12px 14px;
+      font-size: 1.05rem;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      font-family: inherit;
+    }
+    .input-row input:focus, .input-row textarea:focus {
+      border-color: var(--primary);
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+      padding: 2px 0;
+    }
+    .chip {
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid #bfd6ee;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip:hover { background: #d6e6f7; }
+    .chip.selected {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      padding: 11px 20px;
+      border-radius: 10px;
+      border: none;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-secondary { background: #e5e7eb; color: #374151; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; font-size: 0.82rem; padding: 5px 10px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .calc-banner {
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-size: 0.95rem;
+      display: none;
+    }
+    .calc-banner.ok { display: block; background: var(--ok-bg); color: var(--ok); border: 1px solid #a7f3d0; }
+    .calc-banner.warn { display: block; background: var(--warn-bg); color: var(--warn); border: 1px solid #fcd34d; }
+    .summary-pill {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+    .summary-pill span {
+      background: #f3f4f6;
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin-top: 8px;
+    }
+    th, td {
+      border: 1px solid #e5e7eb;
+      padding: 7px 8px;
+      text-align: left;
+    }
+    th { background: #f3f4f6; white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+    .hidden { display: none !important; }
+    .center { text-align: center; }
+    .notice {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      margin-bottom: 12px;
+    }
+    .success-box {
+      background: var(--ok-bg);
+      border: 1px solid #86efac;
+      color: #14532d;
+      padding: 16px;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="appHeading">🎤 日報 音声入力</h1>
+    <div class="header-meta">
+      <span class="badge" id="sheetBadge">読み込み中...</span>
+      <button class="toggle-btn" id="ttsToggleBtn" onclick="toggleTTS()">🔊 音声読み上げ：ON</button>
+      <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- ローディング画面 -->
+    <div class="card center" id="loadingCard">
+      <p style="font-size:1.1rem; font-weight:700;">スプレッドシートのマスタデータを読み込み中...</p>
+      <p style="color:var(--muted); font-size:0.9rem;">作業者名とライン工程マスタを取得しています</p>
+    </div>
+
+    <!-- 初回接続設定画面 -->
+    <div class="card hidden" id="setupCard">
+      <h2 style="margin-top:0;">⚙️ スプレッドシート接続設定</h2>
+      <p style="color:var(--muted); font-size:0.92rem;">
+        接続する Google Apps Script（ウェブアプリ）のURLを貼り付けて「保存して開始」を押してください。<br>
+        一度保存すると、このブラウザに記憶されます（外部サーバーには送信されません）。
+      </p>
+      <div class="input-row">
+        <input type="url" id="apiUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="actions">
+        <button class="btn btn-secondary" onclick="clearApiUrl()">設定をクリア</button>
+        <button class="btn btn-primary" onclick="saveApiUrlAndLoad()">✅ 保存して開始する</button>
+      </div>
+    </div>
+
+    <!-- スタート画面 -->
+    <div class="card center hidden" id="startCard">
+      <h2 style="margin-top:0;">日報の音声入力をはじめます</h2>
+      <p style="color:var(--muted); margin-bottom:20px;">
+        アプリが順番に質問を読み上げます。<br>
+        マイクに向かって声で答えるだけで、テスト用スプレッドシートの空き行に自動入力されます。
+      </p>
+      <div class="notice" id="browserNotice" style="text-align:left; display:none;"></div>
+      <button class="btn btn-primary" style="font-size:1.2rem; padding:16px 36px;" onclick="startSession()">
+        🎤 音声ヒアリングを開始する
+      </button>
+      <p style="font-size:0.82rem; color:var(--muted); margin-top:14px;">
+        ※ Chrome / Edge 推奨。マイクが使えない場合でも、画面のボタン・キーボード入力だけで登録できます。
+      </p>
+    </div>
+
+    <!-- ヒアリング画面 -->
+    <div class="card hidden" id="wizardCard">
+      <div class="progress-wrap">
+        <span id="stepLabel">ステップ 1 / 10</span>
+        <span id="currentMeta"></span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+
+      <div class="summary-pill" id="summaryPills"></div>
+      <div class="calc-banner" id="calcBanner"></div>
+
+      <h2 class="question-text" id="questionText"></h2>
+      <p class="question-sub" id="questionSub"></p>
+
+      <div class="mic-area">
+        <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="クリックして声で回答">🎤</button>
+        <div class="mic-status" id="micStatus">マイクボタンを押して話してください</div>
+        <div class="transcript-box" id="transcriptBox"></div>
+      </div>
+
+      <div class="input-row" id="inputRow"></div>
+      <div class="chips" id="chipsArea"></div>
+
+      <div class="actions">
+        <button class="btn btn-secondary" id="prevBtn" onclick="prevStep()">← 戻る</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary" onclick="speakCurrentQuestion()">🔊 もう一度聞く</button>
+          <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">次へ →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 複数工程ループ確認画面 -->
+    <div class="card hidden" id="loopCard">
+      <h2 style="margin-top:0;">1工程分の入力が完了しました！</h2>
+      <div class="calc-banner" id="loopCalcBanner"></div>
+      <p style="font-size:1.05rem;">続けて別の工程も入力しますか？</p>
+      <div style="display:flex; gap:12px; flex-wrap:wrap; margin:16px 0;">
+        <button class="btn btn-primary" onclick="addAnotherProcess()">＋ 続けて別の工程を入力する</button>
+        <button class="btn btn-ok" onclick="showReview()">✅ 入力を終わって確認・登録へ</button>
+      </div>
+      <div class="table-wrap" id="cartPreviewMini"></div>
+    </div>
+
+    <!-- 最終確認・一括登録画面 -->
+    <div class="card hidden" id="reviewCard">
+      <h2 style="margin-top:0;">登録内容の最終確認</h2>
+      <p style="color:var(--muted); font-size:0.9rem;">
+        内容を確認し、問題なければ「スプレッドシートに登録する」を押してください。<br>
+        ※自動計算列（工廃率・良品数・達成率など）はスプレッドシート側で自動計算されます。
+      </p>
+      <div class="table-wrap" id="reviewTableWrap"></div>
+      <div class="actions">
+        <button class="btn btn-secondary" onclick="addAnotherProcess()">＋ もう1工程追加</button>
+        <button class="btn btn-ok" id="submitBtn" style="font-size:1.08rem; padding:13px 26px;" onclick="submitAll()">
+          📤 スプレッドシートに登録する
+        </button>
+      </div>
+    </div>
+
+    <!-- 登録完了画面 -->
+    <div class="card hidden" id="doneCard">
+      <div class="success-box">
+        <h2 style="margin-top:0;">✅ スプレッドシートへの登録が完了しました！</h2>
+        <div id="doneDetails"></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" onclick="resetForNextPerson()">🎤 次の作業者の入力を始める</button>
+        <a id="openSheetLink" href="#" target="_blank" class="btn btn-secondary" style="text-decoration:none;">📄 スプレッドシートを開く</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 状態管理 =====
+    let INIT_DATA = null;
+    let ttsEnabled = true;
+    let recognition = null;
+    let isListening = false;
+    let queue = []; // 1人分の複数工程リスト
+    let current = {};
+    let stepIndex = 0;
+
+    // すべて接続先GAS APIから動的取得（公開HTMLには社名・個人名・URLを一切保持しない）
+    let ALLOWED_REASONS = [];
+    let ALLOWED_REPORT_TO = [];
+    let WORKER_ALIASES = {};
+
+    function matchAllowedReason(text) {
+      const q = normalizeText(text);
+      if (!q || !ALLOWED_REASONS.length) return null;
+      for (let i = 0; i < ALLOWED_REASONS.length; i++) {
+        const r = ALLOWED_REASONS[i];
+        const rn = normalizeText(r);
+        if (rn === q || rn.indexOf(q) >= 0 || q.indexOf(rn) >= 0) return r;
+      }
+      return null;
+    }
+
+    function matchAllowedReportTo(text) {
+      const q = normalizeText(text).replace(/さん$/, '');
+      if (!q || !ALLOWED_REPORT_TO.length) return null;
+      for (let i = 0; i < ALLOWED_REPORT_TO.length; i++) {
+        const who = ALLOWED_REPORT_TO[i];
+        const wn = normalizeText(who).replace(/さん$/, '');
+        if (wn === q || wn.indexOf(q) >= 0 || q.indexOf(wn) >= 0) return who;
+      }
+      return null;
+    }
+
+    const STEPS = [
+      {
+        id: 'date',
+        title: '日付を確認してください',
+        prompt: '今日の日報でよろしいですか？',
+        sub: '変更する場合はカレンダー、または声で「昨日」「12月16日」などと言ってください。',
+        type: 'date'
+      },
+      {
+        id: 'worker',
+        title: '作業者のお名前は？',
+        prompt: 'お名前を教えてください。',
+        sub: '苗字やフルネーム、または番号（例：「1番」「5番」）で声に出すか、下のボタンから選んでください。',
+        type: 'worker'
+      },
+      {
+        id: 'process',
+        title: 'どのライン工程を作業しましたか？',
+        prompt: 'ライン工程名を教えてください。',
+        sub: '工程名を声で言うか、下の候補ボタンから選んでください。',
+        type: 'process'
+      },
+      {
+        id: 'shiftMin',
+        title: 'シフト時間は？（時間・分 どちらでもOK）',
+        prompt: 'シフト時間は何時間、または何分ですか？',
+        sub: '「240分」「4時間」「1時間半」「2時間30分」どれでも自動で分に変換して記録します。',
+        type: 'number',
+        required: true,
+        presets: [
+          { label: '15分', val: 15 },
+          { label: '30分', val: 30 },
+          { label: '45分', val: 45 },
+          { label: '1時間 (60分)', val: 60 },
+          { label: '1時間15分 (75分)', val: 75 },
+          { label: '1時間30分 (90分)', val: 90 },
+          { label: '1時間45分 (105分)', val: 105 },
+          { label: '2時間 (120分)', val: 120 },
+          { label: '2時間15分 (135分)', val: 135 },
+          { label: '2時間30分 (150分)', val: 150 },
+          { label: '2時間45分 (165分)', val: 165 },
+          { label: '3時間 (180分)', val: 180 },
+          { label: '3時間15分 (195分)', val: 195 },
+          { label: '3時間30分 (210分)', val: 210 },
+          { label: '3時間45分 (225分)', val: 225 },
+          { label: '4時間 (240分)', val: 240 },
+          { label: '4時間15分 (255分)', val: 255 },
+          { label: '4時間30分 (270分)', val: 270 },
+          { label: '4時間45分 (285分)', val: 285 },
+          { label: '5時間 (300分)', val: 300 },
+          { label: '5時間15分 (315分)', val: 315 },
+          { label: '5時間30分 (330分)', val: 330 },
+          { label: '5時間45分 (345分)', val: 345 },
+          { label: '6時間 (360分)', val: 360 },
+          { label: '6時間15分 (375分)', val: 375 },
+          { label: '6時間30分 (390分)', val: 390 },
+          { label: '6時間45分 (405分)', val: 405 },
+          { label: '7時間 (420分)', val: 420 },
+          { label: '7時間15分 (435分)', val: 435 },
+          { label: '7時間30分 (450分)', val: 450 },
+          { label: '7時間45分 (465分)', val: 465 },
+          { label: '8時間 (480分)', val: 480 }
+        ]
+      },
+      {
+        id: 'idleMin',
+        title: '未作業時間（分）は？',
+        prompt: '未作業時間は何分ですか？',
+        sub: '20分以上の場合は、あとで理由をお聞きします。',
+        type: 'number',
+        required: false,
+        presets: [0, 5, 10, 15, 20, 30]
+      },
+      {
+        id: 'inspectionMin',
+        title: '設備点検の時間（分）は？',
+        prompt: '設備点検は何分ですか？',
+        sub: 'リーク機等の点検時間がある場合のみ入力（なければ空欄でOK）。',
+        type: 'numberBlankable',
+        required: false,
+        presets: ['', 0, 5, 10, 15, 20]
+      },
+      {
+        id: 'totalCount',
+        title: '総合計（完成品＋不良）は何個？',
+        prompt: '総合計は何個ですか？',
+        sub: '完成品と不良を合わせた総数を教えてください。',
+        type: 'number',
+        required: true,
+        presets: []
+      },
+      {
+        id: 'processDefect',
+        title: '工廃数（加工不良）は何個？',
+        prompt: '工廃数は何個ですか？',
+        sub: '',
+        type: 'number',
+        required: false,
+        presets: [0, 1, 2, 3, 5]
+      },
+      {
+        id: 'materialDefect',
+        title: '材廃数（材料不良）は何個？',
+        prompt: '材廃数は何個ですか？',
+        sub: '',
+        type: 'number',
+        required: false,
+        presets: [0, 1, 2, 3, 5, 10]
+      },
+      {
+        id: 'reason',
+        title: '理由・備考の確認',
+        prompt: '', // 動的に生成（達成率・未作業時間に応じて変化）
+        sub: '',
+        type: 'reason'
+      },
+      {
+        id: 'rework',
+        title: '手直し・不具合の報告はありましたか？',
+        prompt: '手直しや不具合の報告はありましたか？',
+        sub: 'ある場合は、報告日と報告先を入力してください。',
+        type: 'rework'
+      }
+    ];
+
+    // ===== API設定（#api=... のハッシュ自動設定 or localStorage保存） =====
+    const STORAGE_KEY = 'voice_nippou_api_url_v1';
+    function getApiUrl() {
+      const hash = window.location.hash || '';
+      const m = hash.match(/api=([^&]+)/);
+      if (m && m[1]) {
+        const decoded = decodeURIComponent(m[1]).trim();
+        if (decoded.indexOf('https://script.google.com/') === 0) {
+          localStorage.setItem(STORAGE_KEY, decoded);
+          try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
+          return decoded;
+        }
+      }
+      return localStorage.getItem(STORAGE_KEY) || '';
+    }
+
+    function openSettings() {
+      document.getElementById('apiUrlInput').value = localStorage.getItem(STORAGE_KEY) || '';
+      showOnly('setupCard');
+    }
+
+    function clearApiUrl() {
+      localStorage.removeItem(STORAGE_KEY);
+      document.getElementById('apiUrlInput').value = '';
+      alert('接続先URLをクリアしました。');
+    }
+
+    function saveApiUrlAndLoad() {
+      const url = document.getElementById('apiUrlInput').value.trim();
+      if (!url || url.indexOf('https://script.google.com/') !== 0) {
+        alert('Google Apps Script のウェブアプリURL（https://script.google.com/...）を入力してください。');
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY, url);
+      showOnly('loadingCard');
+      loadInitialFromApi();
+    }
+
+    // ===== 初期化 =====
+    window.onload = function () {
+      initSpeechRecognition();
+      const apiUrl = getApiUrl();
+      if (!apiUrl) {
+        openSettings();
+        return;
+      }
+      loadInitialFromApi();
+    };
+
+    async function loadInitialFromApi() {
+      const apiUrl = getApiUrl();
+      if (!apiUrl) {
+        openSettings();
+        return;
+      }
+      try {
+        const res = await fetch(apiUrl + '?action=init', { method: 'GET' });
+        const text = await res.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch (e) {
+          throw new Error('接続先Apps ScriptからJSONが返りませんでした。接続設定URLまたはデプロイ状態を確認してください。');
+        }
+        if (!data || data.ok === false) {
+          throw new Error((data && data.error) || '初期データの取得に失敗しました。');
+        }
+        onInitSuccess(data);
+      } catch (err) {
+        onInitError(err);
+      }
+    }
+
+    function onInitSuccess(data) {
+      INIT_DATA = data;
+      ALLOWED_REASONS = Array.isArray(data.allowedReasons) ? data.allowedReasons : [];
+      ALLOWED_REPORT_TO = Array.isArray(data.allowedReportTo) ? data.allowedReportTo : [];
+      WORKER_ALIASES = (data.workerAliases && typeof data.workerAliases === 'object') ? data.workerAliases : {};
+      // APIからworkerAliasesが返らない旧版互換用：苗字・名前のスペース分割を自動登録
+      (INIT_DATA.workers || []).forEach(function (w) {
+        if (!WORKER_ALIASES[w]) {
+          const parts = String(w).trim().split(/[\s　]+/).filter(Boolean);
+          WORKER_ALIASES[w] = {
+            unique: parts.length === 1 ? [parts[0]] : [w],
+            surname: parts.length >= 2 ? [parts[0]] : [],
+            given: parts.length >= 2 ? [parts[1]] : []
+          };
+        }
+      });
+      if (data.appTitle) {
+        document.title = data.appTitle;
+        document.getElementById('appHeading').textContent = '🎤 ' + data.appTitle;
+      }
+      document.getElementById('sheetBadge').textContent =
+        data.spreadsheetName + ' / ' + data.sheetName + '（次行: ' + data.nextRow + '）';
+      document.getElementById('loadingCard').classList.add('hidden');
+      document.getElementById('startCard').classList.remove('hidden');
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        const notice = document.getElementById('browserNotice');
+        notice.style.display = 'block';
+        notice.textContent = 'お使いのブラウザは音声認識に非対応です（ChromeまたはEdge推奨）。ボタン・キーボード入力はそのまま使えます。';
+      }
+    }
+
+    function onInitError(err) {
+      document.getElementById('loadingCard').innerHTML =
+        '<p style="color:#b91c1c; font-weight:700;">読み込みエラー: ' + escapeHtml(err.message || String(err)) + '</p><button class="btn btn-primary" onclick="openSettings()">⚙️ 接続先URLを変更する</button>';
+    }
+
+    function initSpeechRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return;
+      recognition = new SpeechRec();
+      recognition.lang = 'ja-JP';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = function () {
+        isListening = true;
+        document.getElementById('micBtn').classList.add('listening');
+        document.getElementById('micStatus').textContent = '聞いています... お話しください';
+      };
+      recognition.onend = function () {
+        isListening = false;
+        document.getElementById('micBtn').classList.remove('listening');
+        document.getElementById('micStatus').textContent = 'マイクボタンを押して話してください';
+      };
+      recognition.onerror = function (e) {
+        isListening = false;
+        document.getElementById('micBtn').classList.remove('listening');
+        document.getElementById('micStatus').textContent = '音声認識エラー（' + e.error + '）。もう一度押すか手入力してください。';
+      };
+      recognition.onresult = function (event) {
+        let interim = '';
+        let finalText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalText += t;
+          else interim += t;
+        }
+        const box = document.getElementById('transcriptBox');
+        box.classList.add('visible');
+        box.textContent = '聞き取り：' + (finalText || interim);
+        if (finalText) {
+          handleVoiceResult(finalText.trim());
+        }
+      };
+    }
+
+    function toggleTTS() {
+      ttsEnabled = !ttsEnabled;
+      document.getElementById('ttsToggleBtn').textContent = ttsEnabled ? '🔊 音声読み上げ：ON' : '🔇 音声読み上げ：OFF';
+      if (!ttsEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
+    function speak(text, autoListenAfter) {
+      if (!ttsEnabled || !window.speechSynthesis || !text) {
+        if (autoListenAfter) startMicSafe();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ja-JP';
+      u.rate = 1.05;
+      u.onend = function () {
+        if (autoListenAfter) startMicSafe();
+      };
+      window.speechSynthesis.speak(u);
+    }
+
+    function startMicSafe() {
+      if (!recognition || isListening) return;
+      try { recognition.start(); } catch (e) {}
+    }
+
+    function toggleMic() {
+      if (!recognition) {
+        alert('このブラウザでは音声入力が使えません。Google Chrome または Microsoft Edge で開いてください。');
+        return;
+      }
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      if (isListening) {
+        recognition.stop();
+      } else {
+        startMicSafe();
+      }
+    }
+
+    // ===== フロー制御 =====
+    function startSession() {
+      queue = [];
+      current = createEmptyRecord(INIT_DATA.todayStr, '');
+      stepIndex = 0;
+      showOnly('wizardCard');
+      renderStep(true);
+    }
+
+    function addAnotherProcess() {
+      const keepDate = current.date || INIT_DATA.todayStr;
+      const keepWorker = current.worker || (queue.length ? queue[0].worker : '');
+      current = createEmptyRecord(keepDate, keepWorker);
+      stepIndex = 2; // ライン工程名からスタート
+      showOnly('wizardCard');
+      renderStep(true);
+    }
+
+    function resetForNextPerson() {
+      startSession();
+    }
+
+    function createEmptyRecord(dateStr, worker) {
+      return {
+        date: dateStr,
+        worker: worker,
+        process: '',
+        shiftMin: '',
+        idleMin: 0,
+        inspectionMin: '',
+        totalCount: '',
+        processDefect: 0,
+        materialDefect: 0,
+        reason: '',
+        remarks: '',
+        reworkDate: '',
+        reportTo: ''
+      };
+    }
+
+    function showOnly(cardId) {
+      ['loadingCard', 'setupCard', 'startCard', 'wizardCard', 'loopCard', 'reviewCard', 'doneCard'].forEach(function (id) {
+        document.getElementById(id).classList.toggle('hidden', id !== cardId);
+      });
+    }
+
+    // ===== リアルタイム達成率計算（日報（検査）の数式に完全準拠） =====
+    function calcMetrics(rec) {
+      const shift = Number(rec.shiftMin);
+      const idle = Number(rec.idleMin) || 0;
+      const insp = Number(rec.inspectionMin) || 0;
+      const total = Number(rec.totalCount);
+      const pDef = Number(rec.processDefect) || 0;
+      const mDef = Number(rec.materialDefect) || 0;
+
+      const workMin = shift - idle - insp;
+      const good = !isNaN(total) ? total - pDef - mDef : null;
+      const hourlyAvg = !isNaN(total) && workMin > 0 ? total / (workMin / 60) : null;
+
+      let target = null;
+      if (INIT_DATA && rec.process) {
+        const found = INIT_DATA.processes.find(function (p) { return p.name === rec.process; });
+        if (found) target = found.hourlyTarget;
+      }
+      const ratePct = hourlyAvg !== null && target ? Math.round((hourlyAvg / target) * 1000) / 10 : null;
+      const needsReason = idle >= 20 || (ratePct !== null && (ratePct <= 80 || ratePct > 120));
+
+      return { workMin, good, hourlyAvg, target, ratePct, needsReason };
+    }
+
+    // ===== ステップ描画 =====
+    function renderStep(shouldSpeak) {
+      const step = STEPS[stepIndex];
+      document.getElementById('stepLabel').textContent = 'ステップ ' + (stepIndex + 1) + ' / ' + STEPS.length;
+      document.getElementById('progressFill').style.width = (((stepIndex + 1) / STEPS.length) * 100) + '%';
+      document.getElementById('currentMeta').textContent = queue.length > 0 ? ('入力済み: ' + queue.length + '工程') : '';
+      document.getElementById('prevBtn').disabled = stepIndex === 0;
+
+      // 入力済みサマリーバッジ
+      const pills = [];
+      if (current.date) pills.push('📅 ' + current.date);
+      if (current.worker) pills.push('👤 ' + current.worker);
+      if (current.process) pills.push('⚙️ ' + current.process);
+      if (current.shiftMin !== '') pills.push('⏱ ' + current.shiftMin + '分');
+      if (current.totalCount !== '') pills.push('📦 計' + current.totalCount + '個');
+      document.getElementById('summaryPills').innerHTML = pills.map(function (p) {
+        return '<span>' + escapeHtml(p) + '</span>';
+      }).join('');
+
+      // 達成率バナー（総合計入力以降に表示）
+      const calcBanner = document.getElementById('calcBanner');
+      calcBanner.className = 'calc-banner';
+      if (stepIndex >= 9) {
+        const m = calcMetrics(current);
+        const rateStr = m.ratePct !== null ? (m.ratePct + '%') : '目標未設定';
+        const avgStr = m.hourlyAvg !== null ? (m.hourlyAvg.toFixed(1) + '個/h') : '-';
+        const tgtStr = m.target !== null ? (m.target + '個/h') : '-';
+        if (m.needsReason) {
+          calcBanner.classList.add('warn');
+          const reasons = [];
+          if (Number(current.idleMin) >= 20) reasons.push('未作業時間が' + current.idleMin + '分（20分以上）');
+          if (m.ratePct !== null && m.ratePct <= 80) reasons.push('達成率が' + m.ratePct + '%（80%以下）');
+          if (m.ratePct !== null && m.ratePct > 120) reasons.push('達成率が' + m.ratePct + '%（120%超）');
+          calcBanner.innerHTML = '⚠️ <strong>理由の記入が必要です：</strong>' + reasons.join('・') +
+            '<br>良品数: ' + m.good + '個 ／ 1時間平均: ' + avgStr + ' ／ 目標: ' + tgtStr + ' ／ 達成率: <strong>' + rateStr + '</strong>';
+        } else {
+          calcBanner.classList.add('ok');
+          calcBanner.innerHTML = '✅ 良品数: ' + m.good + '個 ／ 1時間平均: ' + avgStr + ' ／ 目標: ' + tgtStr + ' ／ 達成率: <strong>' + rateStr + '</strong>';
+        }
+      }
+
+      // 質問テキスト（理由ステップは動的生成）
+      let qTitle = step.title;
+      let qSub = step.sub;
+      let qPrompt = step.prompt;
+      if (step.id === 'reason') {
+        const m = calcMetrics(current);
+        if (m.needsReason) {
+          qTitle = '理由を教えてください（必須）';
+          qSub = '目標未達（80%以下・120%超）または未作業20分以上の理由を声で話してください。';
+          const parts = [];
+          if (Number(current.idleMin) >= 20) parts.push('未作業時間が' + current.idleMin + '分です');
+          if (m.ratePct !== null && m.ratePct <= 80) parts.push('達成率が' + m.ratePct + 'パーセントで80パーセント以下です');
+          if (m.ratePct !== null && m.ratePct > 120) parts.push('達成率が' + m.ratePct + 'パーセントで120パーセントを超えています');
+          qPrompt = parts.join('。') + '。理由を教えてください。';
+        } else {
+          qTitle = '備考や依頼事項はありますか？';
+          qSub = '達成率は順調です。特に伝えることがなければ「なし」と言って次へ進めます。';
+          qPrompt = (m.ratePct !== null ? '達成率は' + m.ratePct + 'パーセントです。' : '') + '備考や依頼事項はありますか？';
+        }
+      }
+
+      document.getElementById('questionText').textContent = qTitle;
+      document.getElementById('questionSub').textContent = qSub;
+      document.getElementById('transcriptBox').classList.remove('visible');
+      document.getElementById('transcriptBox').textContent = '';
+
+      // 入力欄＆候補チップ描画
+      const inputRow = document.getElementById('inputRow');
+      const chipsArea = document.getElementById('chipsArea');
+      inputRow.innerHTML = '';
+      chipsArea.innerHTML = '';
+
+      if (step.type === 'date') {
+        inputRow.innerHTML = '<input type="date" id="mainInput" value="' + escapeHtml(current.date) + '">';
+        addChip(chipsArea, '今日 (' + INIT_DATA.todayStr + ')', function () {
+          document.getElementById('mainInput').value = INIT_DATA.todayStr;
+          current.date = INIT_DATA.todayStr;
+          nextStep();
+        }, current.date === INIT_DATA.todayStr);
+        const yest = getOffsetDateStr(INIT_DATA.todayStr, -1);
+        addChip(chipsArea, '昨日 (' + yest + ')', function () {
+          document.getElementById('mainInput').value = yest;
+          current.date = yest;
+          nextStep();
+        }, current.date === yest);
+      } else if (step.type === 'worker') {
+        inputRow.innerHTML = '<input type="text" id="mainInput" placeholder="名前を声で言うか、下から選択" value="' + escapeHtml(current.worker) + '" oninput="filterWorkerChips(this.value)">';
+        renderWorkerChips('');
+      } else if (step.type === 'process') {
+        inputRow.innerHTML = '<input type="text" id="mainInput" placeholder="工程名を声で言うか、キーワード検索" value="' + escapeHtml(current.process) + '" oninput="filterProcessChips(this.value)">';
+        renderProcessChips(current.process || '');
+      } else if (step.type === 'number' || step.type === 'numberBlankable') {
+        const val = current[step.id] !== undefined && current[step.id] !== null ? current[step.id] : '';
+        inputRow.innerHTML = '<input type="number" id="mainInput" inputmode="numeric" placeholder="数字を入力（または声で回答）" value="' + escapeHtml(String(val)) + '">';
+        (step.presets || []).forEach(function (p) {
+          const isObj = p && typeof p === 'object';
+          const pVal = isObj ? p.val : p;
+          const label = isObj ? p.label : (pVal === '' ? 'なし（空欄）' : (pVal === 0 ? '0（なし）' : String(pVal)));
+          addChip(chipsArea, label, function () {
+            document.getElementById('mainInput').value = pVal;
+            current[step.id] = pVal;
+            nextStep();
+          }, String(val) === String(pVal));
+        });
+      } else if (step.type === 'reason') {
+        inputRow.innerHTML =
+          '<textarea id="mainInput" rows="2" placeholder="理由・その他依頼事項">' + escapeHtml(current.reason) + '</textarea>' +
+          '<input type="text" id="remarksInput" placeholder="備考（任意）" value="' + escapeHtml(current.remarks) + '" style="max-width:220px;">';
+        const quickReasons = ['なし'].concat(ALLOWED_REASONS.slice(0, 14));
+        quickReasons.forEach(function (r) {
+          addChip(chipsArea, r, function () {
+            if (r === 'なし') {
+              document.getElementById('mainInput').value = '';
+              nextStep();
+            } else {
+              const el = document.getElementById('mainInput');
+              el.value = el.value ? (el.value + '、' + r) : r;
+            }
+          }, false);
+        });
+      } else if (step.type === 'rework') {
+        inputRow.innerHTML =
+          '<input type="date" id="reworkDateInput" value="' + escapeHtml(current.reworkDate) + '" style="max-width:190px;">' +
+          '<input type="text" id="reportToInput" placeholder="報告先" value="' + escapeHtml(current.reportTo) + '">';
+        addChip(chipsArea, '報告なし（次へ）', function () {
+          current.reworkDate = '';
+          current.reportTo = '';
+          nextStep();
+        }, false);
+        ALLOWED_REPORT_TO.forEach(function (who) {
+          addChip(chipsArea, who, function () {
+            document.getElementById('reworkDateInput').value = current.date || INIT_DATA.todayStr;
+            document.getElementById('reportToInput').value = who;
+          }, current.reportTo === who);
+        });
+      }
+
+      step._spokenPrompt = qPrompt;
+      if (shouldSpeak) {
+        speak(qPrompt, true);
+      }
+    }
+
+    function speakCurrentQuestion() {
+      const step = STEPS[stepIndex];
+      speak(step._spokenPrompt || step.prompt, true);
+    }
+
+    function addChip(container, label, onClick, selected) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip' + (selected ? ' selected' : '');
+      btn.textContent = label;
+      btn.onclick = onClick;
+      container.appendChild(btn);
+    }
+
+    function renderWorkerChips(query, forcedList) {
+      const chipsArea = document.getElementById('chipsArea');
+      chipsArea.innerHTML = '';
+      const q = normalizeText(query);
+      const source = forcedList || INIT_DATA.workers.filter(function (w) {
+        if (!q) return true;
+        if (normalizeText(w).indexOf(q) >= 0) return true;
+        const a = WORKER_ALIASES[w];
+        if (!a) return false;
+        const allKeys = [].concat(a.unique || [], a.surname || [], a.given || []);
+        return allKeys.some(function (k) {
+          const kn = normalizeText(k);
+          return kn.indexOf(q) >= 0 || q.indexOf(kn) >= 0;
+        });
+      });
+      source.forEach(function (w) {
+        const num = INIT_DATA.workers.indexOf(w) + 1;
+        addChip(chipsArea, num + '. ' + w, function () {
+          document.getElementById('mainInput').value = w;
+          current.worker = w;
+          nextStep();
+        }, current.worker === w);
+      });
+    }
+
+    function filterWorkerChips(val) { renderWorkerChips(val); }
+
+    function renderProcessChips(query) {
+      const chipsArea = document.getElementById('chipsArea');
+      chipsArea.innerHTML = '';
+      const ranked = rankProcesses(query);
+      ranked.slice(0, 18).forEach(function (item) {
+        const label = item.proc.name + (item.proc.hourlyTarget ? ('（目標' + item.proc.hourlyTarget + '/h）') : '');
+        addChip(chipsArea, label, function () {
+          document.getElementById('mainInput').value = item.proc.name;
+          current.process = item.proc.name;
+          nextStep();
+        }, current.process === item.proc.name);
+      });
+    }
+
+    function filterProcessChips(val) { renderProcessChips(val); }
+
+    // ===== 音声回答の解析 =====
+    function handleVoiceResult(text) {
+      const norm = normalizeText(text);
+      if (norm === 'もどる' || norm === 'やりなおし' || norm === 'まえへ') {
+        prevStep();
+        return;
+      }
+
+      const step = STEPS[stepIndex];
+      if (step.type === 'date') {
+        if (/^(はい|ok|おっけー|きょう|今日|つぎ|次)/.test(norm)) {
+          nextStep();
+          return;
+        }
+        if (norm.indexOf('きのう') >= 0 || norm.indexOf('昨日') >= 0) {
+          const y = getOffsetDateStr(INIT_DATA.todayStr, -1);
+          document.getElementById('mainInput').value = y;
+          current.date = y;
+          nextStep();
+          return;
+        }
+        const m = norm.match(/(\d{1,2})月(\d{1,2})日/);
+        if (m) {
+          const yr = INIT_DATA.todayStr.slice(0, 4);
+          const d = yr + '-' + pad2(m[1]) + '-' + pad2(m[2]);
+          document.getElementById('mainInput').value = d;
+          current.date = d;
+          nextStep();
+        }
+        return;
+      }
+
+      if (step.type === 'worker') {
+        const res = matchWorkerDetail(text);
+        if (res.match) {
+          document.getElementById('mainInput').value = res.match;
+          current.worker = res.match;
+          document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + res.match;
+          setTimeout(nextStep, 550);
+        } else if (res.candidates && res.candidates.length > 1) {
+          document.getElementById('mainInput').value = '';
+          renderWorkerChips('', res.candidates);
+          document.getElementById('transcriptBox').textContent =
+            '「' + text + '」の候補が' + res.candidates.length + '名あります。下の名前か番号を言うか、ボタンを選んでください。';
+          speak('候補が' + res.candidates.length + '名あります。下の名前か番号を教えてください。', true);
+        } else {
+          document.getElementById('mainInput').value = text;
+          renderWorkerChips(text);
+        }
+        return;
+      }
+
+      if (step.type === 'process') {
+        const ranked = rankProcesses(text);
+        renderProcessChips(text);
+        if (ranked.length && ranked[0].score >= 2) {
+          const best = ranked[0].proc.name;
+          document.getElementById('mainInput').value = best;
+          current.process = best;
+          document.getElementById('transcriptBox').textContent =
+            '聞き取り：「' + text + '」→ 候補1位：' + best + '（合っていれば「次へ」、違えば下からタップ）';
+        } else {
+          document.getElementById('mainInput').value = text;
+        }
+        return;
+      }
+
+      if (step.type === 'number' || step.type === 'numberBlankable') {
+        if (isNoneWord(norm)) {
+          const val = step.type === 'numberBlankable' ? '' : 0;
+          document.getElementById('mainInput').value = val;
+          current[step.id] = val;
+          setTimeout(nextStep, 450);
+          return;
+        }
+        const num = (step.id === 'shiftMin' || step.id === 'idleMin' || step.id === 'inspectionMin')
+          ? parseMinutesFromSpeech(text)
+          : parseNumberFromSpeech(text);
+        if (num !== null) {
+          document.getElementById('mainInput').value = num;
+          current[step.id] = num;
+          document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + num;
+          setTimeout(nextStep, 550);
+        }
+        return;
+      }
+
+      if (step.type === 'reason') {
+        if (isNoneWord(norm)) {
+          const m = calcMetrics(current);
+          if (!m.needsReason) {
+            document.getElementById('mainInput').value = '';
+            nextStep();
+            return;
+          }
+        }
+        const el = document.getElementById('mainInput');
+        el.value = el.value ? (el.value + '、' + text) : text;
+        return;
+      }
+
+      if (step.type === 'rework') {
+        if (isNoneWord(norm) || norm === 'いいえ' || /(してません|していません|していない|してない|なかった|ありません|不要)/.test(norm)) {
+          current.reworkDate = '';
+          current.reportTo = '';
+          nextStep();
+          return;
+        }
+        document.getElementById('reworkDateInput').value = current.date || INIT_DATA.todayStr;
+        document.getElementById('reportToInput').value = text;
+        return;
+      }
+    }
+
+    // ===== ステップ移動 =====
+    function readCurrentInputToState() {
+      const step = STEPS[stepIndex];
+      if (step.type === 'rework') {
+        current.reworkDate = document.getElementById('reworkDateInput').value.trim();
+        current.reportTo = document.getElementById('reportToInput').value.trim();
+        return true;
+      }
+      if (step.type === 'reason') {
+        current.reason = document.getElementById('mainInput').value.trim();
+        current.remarks = document.getElementById('remarksInput').value.trim();
+        return true;
+      }
+      const val = document.getElementById('mainInput').value.trim();
+      if (step.id === 'worker') {
+        if (!val) { alert('作業者名を選択または声で入力してください。'); return false; }
+        if (INIT_DATA.workers.indexOf(val) === -1) {
+          const autoW = matchWorker(val);
+          if (autoW) {
+            current.worker = autoW;
+            document.getElementById('mainInput').value = autoW;
+            return true;
+          }
+          alert('「' + val + '」はスプレッドシートの作業者リストに未登録のため登録できません。下のボタンから選んでください。');
+          return false;
+        }
+      }
+      if (step.id === 'process') {
+        if (!val) { alert('ライン工程名を選択または声で入力してください。'); return false; }
+        const exactP = INIT_DATA.processes.find(function (p) { return p.name === val; });
+        if (!exactP) {
+          const ranked = rankProcesses(val);
+          if (ranked.length && ranked[0].score >= 2) {
+            current.process = ranked[0].proc.name;
+            document.getElementById('mainInput').value = ranked[0].proc.name;
+            return true;
+          }
+          alert('「' + val + '」はスプレッドシートの工程マスタに一致しません。下の候補ボタンから選んでください。');
+          return false;
+        }
+      }
+      if (step.required && val === '') { alert('数値を入力してください。'); return false; }
+      current[step.id] = val;
+      return true;
+    }
+
+    function nextStep() {
+      if (isListening && recognition) recognition.stop();
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      if (!readCurrentInputToState()) return;
+
+      if (stepIndex < STEPS.length - 1) {
+        stepIndex++;
+        renderStep(true);
+      } else {
+        queue.push(Object.assign({}, current));
+        showLoopCard();
+      }
+    }
+
+    function prevStep() {
+      if (isListening && recognition) recognition.stop();
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      if (stepIndex > 0) {
+        stepIndex--;
+        renderStep(false);
+      }
+    }
+
+    function showLoopCard() {
+      showOnly('loopCard');
+      const last = queue[queue.length - 1];
+      const m = calcMetrics(last);
+      const banner = document.getElementById('loopCalcBanner');
+      banner.className = 'calc-banner ' + (m.needsReason ? 'warn' : 'ok');
+      banner.innerHTML =
+        '<strong>' + escapeHtml(last.process) + '</strong>：総合計 ' + last.totalCount + '個（良品 ' + m.good + '個）／ 達成率 <strong>' +
+        (m.ratePct !== null ? m.ratePct + '%' : '目標未設定') + '</strong>';
+      document.getElementById('cartPreviewMini').innerHTML = buildCartTableHtml(false);
+      speak('1工程分の入力が完了しました。続けて別の工程も入力しますか？画面のボタンを選んでください。', false);
+    }
+
+    function showReview() {
+      showOnly('reviewCard');
+      document.getElementById('reviewTableWrap').innerHTML = buildCartTableHtml(true);
+      speak('全' + queue.length + '件の内容を確認して、登録ボタンを押してください。', false);
+    }
+
+    function buildCartTableHtml(allowDelete) {
+      let html = '<table><thead><tr>' +
+        '<th>日付</th><th>作業者</th><th>ライン工程名</th><th>シフト</th><th>未作業</th><th>点検</th><th>総合計</th><th>工廃</th><th>材廃</th><th>達成率(目安)</th><th>理由・備考</th>' +
+        (allowDelete ? '<th>削除</th>' : '') +
+        '</tr></thead><tbody>';
+      queue.forEach(function (r, idx) {
+        const m = calcMetrics(r);
+        const notes = [r.reason, r.remarks, r.reportTo ? ('報告:' + r.reportTo) : ''].filter(Boolean).join(' / ');
+        html += '<tr>' +
+          '<td>' + escapeHtml(r.date) + '</td>' +
+          '<td>' + escapeHtml(r.worker) + '</td>' +
+          '<td>' + escapeHtml(r.process) + '</td>' +
+          '<td>' + escapeHtml(String(r.shiftMin)) + '分</td>' +
+          '<td>' + escapeHtml(String(r.idleMin || 0)) + '分</td>' +
+          '<td>' + (r.inspectionMin !== '' ? escapeHtml(String(r.inspectionMin)) + '分' : '-') + '</td>' +
+          '<td>' + escapeHtml(String(r.totalCount)) + '</td>' +
+          '<td>' + escapeHtml(String(r.processDefect || 0)) + '</td>' +
+          '<td>' + escapeHtml(String(r.materialDefect || 0)) + '</td>' +
+          '<td><strong>' + (m.ratePct !== null ? m.ratePct + '%' : '-') + '</strong></td>' +
+          '<td>' + escapeHtml(notes) + '</td>' +
+          (allowDelete ? '<td><button class="btn btn-danger" onclick="removeQueueRow(' + idx + ')">削除</button></td>' : '') +
+          '</tr>';
+      });
+      html += '</tbody></table>';
+      return html;
+    }
+
+    function removeQueueRow(idx) {
+      queue.splice(idx, 1);
+      if (queue.length === 0) {
+        addAnotherProcess();
+      } else {
+        showReview();
+      }
+    }
+
+    // ===== スプレッドシート登録 =====
+    function submitAll() {
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = '登録中...';
+
+      fetch(getApiUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          records: queue.map(function (r) {
+            const copy = Object.assign({}, r);
+            if (copy.reason && ALLOWED_REASONS.indexOf(copy.reason) === -1) {
+              const matchedR = matchAllowedReason(copy.reason);
+              if (matchedR) {
+                if (copy.reason !== matchedR) {
+                  copy.remarks = copy.remarks ? (copy.remarks + ' / ' + copy.reason) : copy.reason;
+                }
+                copy.reason = matchedR;
+              } else {
+                copy.remarks = copy.remarks ? (copy.remarks + ' / ' + copy.reason) : copy.reason;
+                copy.reason = '';
+              }
+            }
+            if (copy.reportTo && ALLOWED_REPORT_TO.indexOf(copy.reportTo) === -1) {
+              const matchedW = matchAllowedReportTo(copy.reportTo);
+              if (matchedW) {
+                copy.reportTo = matchedW;
+              } else {
+                copy.remarks = copy.remarks ? (copy.remarks + ' / 報告先:' + copy.reportTo) : ('報告先:' + copy.reportTo);
+                copy.reportTo = '';
+                copy.reworkDate = '';
+              }
+            }
+            return copy;
+          })
+        })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          btn.disabled = false;
+          btn.textContent = '📤 スプレッドシートに登録する';
+          if (!res || res.ok === false) {
+            throw new Error((res && res.error) || '登録に失敗しました');
+          }
+          showOnly('doneCard');
+          document.getElementById('openSheetLink').href = res.spreadsheetUrl || (INIT_DATA && INIT_DATA.spreadsheetUrl) || '#';
+          let html = '<p><strong>' + res.count + '件</strong>をスプレッドシートへ追記しました。</p><ul>';
+          res.savedRows.forEach(function (sr) {
+            html += '<li><strong>' + sr.row + '行目</strong>：' + escapeHtml(sr.worker) + ' ／ ' + escapeHtml(sr.process) +
+              '（良品数: ' + escapeHtml(sr.calc.goodCount) + ' ／ 達成率: <strong>' + escapeHtml(sr.calc.achievementRate) + '</strong>）</li>';
+          });
+          html += '</ul>';
+          document.getElementById('doneDetails').innerHTML = html;
+          speak(res.count + '件の日報をスプレッドシートに登録しました。お疲れさまでした！', false);
+        })
+        .catch(function (err) {
+          btn.disabled = false;
+          btn.textContent = '📤 スプレッドシートに登録する';
+          alert('登録エラー: ' + (err.message || String(err)));
+        });
+    }
+
+    // ===== 音声テキスト正規化・ファジー照合ユーティリティ =====
+    function normalizeText(str) {
+      if (!str) return '';
+      return String(str)
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/[\s　・\-_()（）【】]/g, '');
+    }
+
+    function normalizeForProcess(str) {
+      let s = normalizeText(str);
+      const rules = [
+        [/オービー|おーびー|ob/g, '0b'],
+        [/オーシー|おーしー|oc/g, '0c'],
+        [/エックス|えっくす/g, 'x'],
+        [/がいけん|がいかん|外観(?!検査)/g, '外観検査'],
+        [/すけんさ|すけん|巣検(?!査)/g, '巣検査'],
+        [/あつしー|あっしー|アッシー/g, 'assy'],
+        [/りーく/g, 'リーク'],
+        [/げんぴんひょう/g, '現品票'],
+        [/しゅっかじゅんび/g, '出荷準備'],
+        [/ばりとり/g, 'バリ取り']
+      ];
+      rules.forEach(function (pair) { s = s.replace(pair[0], pair[1]); });
+      return s;
+    }
+
+    function matchWorker(spoken) {
+      return matchWorkerDetail(spoken).match;
+    }
+
+    function matchWorkerDetail(spoken) {
+      const raw = String(spoken || '').trim();
+      const q = normalizeText(raw).replace(/(さん|です|です。)$/, '');
+      if (!q || !INIT_DATA) return { match: null, candidates: [] };
+
+      // 1. 番号指定（例：「1番」「5」「12ばん」）
+      const numMatch = q.match(/^(\d{1,2})(番|ばん)?$/);
+      if (numMatch) {
+        const idx = Number(numMatch[1]) - 1;
+        if (idx >= 0 && idx < INIT_DATA.workers.length) {
+          return { match: INIT_DATA.workers[idx], candidates: [INIT_DATA.workers[idx]] };
+        }
+      }
+      const kanjiNum = parseNumberFromSpeech(q.replace(/(番|ばん)$/, ''));
+      if (kanjiNum !== null && /(番|ばん)$/.test(q) && kanjiNum >= 1 && kanjiNum <= INIT_DATA.workers.length) {
+        return { match: INIT_DATA.workers[kanjiNum - 1], candidates: [INIT_DATA.workers[kanjiNum - 1]] };
+      }
+
+      // 2. フルネーム完全一致
+      for (let i = 0; i < INIT_DATA.workers.length; i++) {
+        if (normalizeText(INIT_DATA.workers[i]) === q) {
+          return { match: INIT_DATA.workers[i], candidates: [INIT_DATA.workers[i]] };
+        }
+      }
+
+      // 3. 一意キー（苗字や同音異字を含む固有キーワード）一致
+      const uniqueHits = [];
+      for (let i = 0; i < INIT_DATA.workers.length; i++) {
+        const w = INIT_DATA.workers[i];
+        const a = WORKER_ALIASES[w];
+        if (!a) continue;
+        const hit = (a.unique || []).some(function (k) {
+          const kn = normalizeText(k);
+          return kn && (q === kn || q.indexOf(kn) >= 0);
+        });
+        if (hit) uniqueHits.push(w);
+      }
+      if (uniqueHits.length === 1) {
+        return { match: uniqueHits[0], candidates: uniqueHits };
+      }
+
+      // 4. 苗字重複グループの「苗字＋下の名前（同音異字含む）」判定
+      const surnameHits = [];
+      for (let i = 0; i < INIT_DATA.workers.length; i++) {
+        const w = INIT_DATA.workers[i];
+        const a = WORKER_ALIASES[w];
+        if (!a || !a.surname) continue;
+        const sHit = a.surname.some(function (s) {
+          const sn = normalizeText(s);
+          return sn && q.indexOf(sn) >= 0;
+        });
+        if (sHit) surnameHits.push(w);
+      }
+      if (surnameHits.length >= 1) {
+        const refined = surnameHits.filter(function (w) {
+          const a = WORKER_ALIASES[w];
+          return (a.given || []).some(function (g) {
+            const gn = normalizeText(g);
+            return gn && q.indexOf(gn) >= 0;
+          });
+        });
+        if (refined.length === 1) return { match: refined[0], candidates: refined };
+        if (surnameHits.length === 1) return { match: surnameHits[0], candidates: surnameHits };
+        return { match: null, candidates: surnameHits };
+      }
+
+      // 5. 下の名前だけで一意に絞れる場合
+      const givenHits = [];
+      for (let i = 0; i < INIT_DATA.workers.length; i++) {
+        const w = INIT_DATA.workers[i];
+        const a = WORKER_ALIASES[w];
+        if (!a || !a.given) continue;
+        const gHit = a.given.some(function (g) {
+          const gn = normalizeText(g);
+          return gn && gn.length >= 2 && (q === gn || q.indexOf(gn) >= 0);
+        });
+        if (gHit) givenHits.push(w);
+      }
+      if (givenHits.length === 1) return { match: givenHits[0], candidates: givenHits };
+      if (givenHits.length > 1) return { match: null, candidates: givenHits };
+
+      return { match: null, candidates: [] };
+    }
+
+    function rankProcesses(query) {
+      if (!INIT_DATA) return [];
+      const q = normalizeForProcess(query);
+      if (!q) {
+        return INIT_DATA.processes.map(function (p) { return { proc: p, score: 0 }; });
+      }
+      // スペース区切りトークンでも部分一致スコア計算
+      const rawTokens = String(query).normalize('NFKC').split(/[\s　の、,]+/).map(normalizeForProcess).filter(Boolean);
+      return INIT_DATA.processes
+        .map(function (p) {
+          const target = normalizeForProcess(p.name);
+          const code = normalizeForProcess(p.code);
+          let score = 0;
+          if (target === q) score += 20;
+          else if (target.indexOf(q) >= 0 || q.indexOf(target) >= 0) score += 10;
+          if (code && code.indexOf(q) >= 0) score += 6;
+          rawTokens.forEach(function (tok) {
+            if (tok.length >= 2 && target.indexOf(tok) >= 0) score += 3;
+          });
+          // 共通2-gram一致数で微調整
+          if (q.length >= 2) {
+            for (let i = 0; i < q.length - 1; i++) {
+              const bg = q.slice(i, i + 2);
+              if (target.indexOf(bg) >= 0) score += 0.6;
+            }
+          }
+          return { proc: p, score: score };
+        })
+        .sort(function (a, b) { return b.score - a.score; });
+    }
+
+    function isNoneWord(norm) {
+      return /^(なし|無し|ない|ないです|ありません|ゼロ|ぜろ|れい|0|0分|0個|とくになし|特になし)$/.test(norm);
+    }
+
+    function parseMinutesFromSpeech(text) {
+      let s = String(text).normalize('NFKC').replace(/[,、\s]/g, '');
+      const kMap = { '一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9' };
+      s = s.replace(/([一二三四五六七八九])時間/g, function (_, k) { return kMap[k] + '時間'; });
+      const decH = s.match(/(\d+\.\d+)時間/);
+      if (decH) return Math.round(Number(decH[1]) * 60);
+      const hm = s.match(/(\d+)時間(\d+)?(分|半)?/);
+      if (hm) {
+        let mins = Number(hm[1]) * 60;
+        if (hm[2]) mins += Number(hm[2]);
+        if (hm[3] === '半' || s.indexOf('時間半') >= 0) mins += 30;
+        return mins;
+      }
+      return parseNumberFromSpeech(s);
+    }
+
+    function parseNumberFromSpeech(text) {
+      const s = String(text).normalize('NFKC').replace(/[,、\s]/g, '');
+      const m = s.match(/\d+/);
+      if (m) return Number(m[0]);
+      // 簡易漢数字対応（ゼロ〜九十九程度）
+      const map = { '零':0,'〇':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9 };
+      if (s === '十') return 10;
+      const km = s.match(/^([一二三四五六七八九])?十([一二三四五六七八九])?/);
+      if (km) {
+        return (km[1] ? map[km[1]] : 1) * 10 + (km[2] ? map[km[2]] : 0);
+      }
+      if (s.length === 1 && map[s] !== undefined) return map[s];
+      return null;
+    }
+
+    function getOffsetDateStr(isoStr, days) {
+      const parts = isoStr.split('-').map(Number);
+      const d = new Date(parts[0], parts[1] - 1, parts[2] + days);
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    }
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
