@@ -376,10 +376,28 @@
       </p>
       <div class="table-wrap" id="reviewTableWrap"></div>
       <div class="actions">
-        <button class="btn btn-secondary" onclick="addAnotherProcess()">＋ もう1工程追加</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-secondary" onclick="addAnotherProcess()">＋ もう1工程追加</button>
+          <button class="btn btn-secondary" onclick="restartFromScratch()">🔄 最初から入力し直す</button>
+        </div>
         <button class="btn btn-ok" id="submitBtn" style="font-size:1.08rem; padding:13px 26px;" onclick="submitAll()">
           📤 スプレッドシートに登録する
         </button>
+      </div>
+    </div>
+
+    <!-- 1行ダイレクト修正画面 -->
+    <div class="card hidden" id="editCard">
+      <h2 style="margin-top:0;">✏️ 入力内容の修正</h2>
+      <p style="color:var(--muted); font-size:0.88rem; margin-top:0;">直したい項目だけ変更して「修正を反映する」を押してください（または「この工程を声でやり直す」で音声から入れ直せます）。</p>
+      <div class="calc-banner" id="editCalcBanner"></div>
+      <div id="editFormGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;"></div>
+      <div class="actions">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-secondary" onclick="showReview()">← 確認へ戻る</button>
+          <button class="btn btn-secondary" onclick="redoRowByVoice()">🎤 この工程を声でやり直す</button>
+        </div>
+        <button class="btn btn-primary" onclick="saveRowEdit()">✅ 修正を反映する</button>
       </div>
     </div>
 
@@ -406,6 +424,7 @@
     let micPausedByUser = false;
     let noSpeechRetries = 0;
     let queue = []; // 1人分の複数工程リスト
+    let editingIndex = -1;
     let current = {};
     let stepIndex = 0;
 
@@ -879,7 +898,7 @@
     }
 
     function showOnly(cardId) {
-      ['loadingCard', 'setupCard', 'startCard', 'wizardCard', 'loopCard', 'reviewCard', 'doneCard'].forEach(function (id) {
+      ['loadingCard', 'setupCard', 'startCard', 'wizardCard', 'loopCard', 'reviewCard', 'editCard', 'doneCard'].forEach(function (id) {
         document.getElementById(id).classList.toggle('hidden', id !== cardId);
       });
     }
@@ -1335,8 +1354,14 @@
         stepIndex++;
         renderStep(true);
       } else {
-        queue.push(Object.assign({}, current));
-        showLoopCard();
+        if (editingIndex >= 0 && editingIndex < queue.length) {
+          queue[editingIndex] = Object.assign({}, current);
+          editingIndex = -1;
+          showReview();
+        } else {
+          queue.push(Object.assign({}, current));
+          showLoopCard();
+        }
       }
     }
 
@@ -1372,7 +1397,7 @@
     function buildCartTableHtml(allowDelete) {
       let html = '<table><thead><tr>' +
         '<th>日付</th><th>作業者</th><th>ライン工程名</th><th>シフト</th><th>未作業</th><th>点検</th><th>総合計</th><th>工廃</th><th>材廃</th><th>達成率(目安)</th><th>理由・備考</th>' +
-        (allowDelete ? '<th>削除</th>' : '') +
+        (allowDelete ? '<th>操作</th>' : '') +
         '</tr></thead><tbody>';
       queue.forEach(function (r, idx) {
         const m = calcMetrics(r);
@@ -1389,11 +1414,101 @@
           '<td>' + escapeHtml(String(r.materialDefect || 0)) + '</td>' +
           '<td><strong>' + (m.ratePct !== null ? m.ratePct + '%' : '-') + '</strong></td>' +
           '<td>' + escapeHtml(notes) + '</td>' +
-          (allowDelete ? '<td><button class="btn btn-danger" onclick="removeQueueRow(' + idx + ')">削除</button></td>' : '') +
+          (allowDelete ? '<td style="white-space:nowrap;display:flex;gap:6px;"><button class="btn btn-secondary" style="font-size:0.82rem;padding:5px 10px;" onclick="openRowEdit(' + idx + ')">✏️ 修正</button><button class="btn btn-danger" onclick="removeQueueRow(' + idx + ')">削除</button></td>' : '') +
           '</tr>';
       });
       html += '</tbody></table>';
       return html;
+    }
+
+    function restartFromScratch() {
+      if (queue.length > 0 && !confirm('いま入力中の内容をすべて消して、最初から入力し直しますか？')) return;
+      editingIndex = -1;
+      startSession();
+    }
+
+    function openRowEdit(idx) {
+      editingIndex = idx;
+      const r = queue[idx];
+      if (!r) return;
+      showOnly('editCard');
+      const workerOpts = (INIT_DATA.workers || []).map(function (w) {
+        return '<option value="' + escapeHtml(w) + '"' + (w === r.worker ? ' selected' : '') + '>' + escapeHtml(w) + '</option>';
+      }).join('');
+      const procOpts = (INIT_DATA.processes || []).map(function (p) {
+        return '<option value="' + escapeHtml(p.name) + '"' + (p.name === r.process ? ' selected' : '') + '>' + escapeHtml(p.name) + '</option>';
+      }).join('');
+      const reportOpts = '<option value="">（なし）</option>' + (ALLOWED_REPORT_TO || []).map(function (who) {
+        return '<option value="' + escapeHtml(who) + '"' + (who === r.reportTo ? ' selected' : '') + '>' + escapeHtml(who) + '</option>';
+      }).join('');
+
+      const fieldStyle = 'width:100%;padding:9px 10px;border:1.5px solid #d1d5db;border-radius:8px;font-size:0.95rem;';
+      const lblStyle = 'display:block;font-size:0.82rem;font-weight:700;color:#374151;margin-bottom:4px;';
+      document.getElementById('editFormGrid').innerHTML =
+        '<div><label style="' + lblStyle + '">日付</label><input id="ed_date" type="date" value="' + escapeHtml(r.date) + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">作業者名</label><select id="ed_worker" style="' + fieldStyle + '">' + workerOpts + '</select></div>' +
+        '<div style="grid-column:1 / -1;"><label style="' + lblStyle + '">ライン工程名</label><select id="ed_process" onchange="updateEditCalcPreview()" style="' + fieldStyle + '">' + procOpts + '</select></div>' +
+        '<div><label style="' + lblStyle + '">シフト時間（分）</label><input id="ed_shiftMin" type="number" oninput="updateEditCalcPreview()" value="' + escapeHtml(String(r.shiftMin)) + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">未作業時間（分）</label><input id="ed_idleMin" type="number" oninput="updateEditCalcPreview()" value="' + escapeHtml(String(r.idleMin || 0)) + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">設備点検（分・空欄可）</label><input id="ed_inspectionMin" type="number" oninput="updateEditCalcPreview()" value="' + escapeHtml(String(r.inspectionMin === '' ? '' : r.inspectionMin)) + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">総合計（個）</label><input id="ed_totalCount" type="number" oninput="updateEditCalcPreview()" value="' + escapeHtml(String(r.totalCount)) + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">工廃数（個）</label><input id="ed_processDefect" type="number" oninput="updateEditCalcPreview()" value="' + escapeHtml(String(r.processDefect || 0)) + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">材廃数（個）</label><input id="ed_materialDefect" type="number" oninput="updateEditCalcPreview()" value="' + escapeHtml(String(r.materialDefect || 0)) + '" style="' + fieldStyle + '"></div>' +
+        '<div style="grid-column:1 / -1;"><label style="' + lblStyle + '">理由・依頼事項</label><input id="ed_reason" type="text" value="' + escapeHtml(r.reason || '') + '" style="' + fieldStyle + '"></div>' +
+        '<div style="grid-column:1 / -1;"><label style="' + lblStyle + '">備考</label><input id="ed_remarks" type="text" value="' + escapeHtml(r.remarks || '') + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">手直し報告日</label><input id="ed_reworkDate" type="date" value="' + escapeHtml(r.reworkDate || '') + '" style="' + fieldStyle + '"></div>' +
+        '<div><label style="' + lblStyle + '">報告先</label><select id="ed_reportTo" style="' + fieldStyle + '">' + reportOpts + '</select></div>';
+      updateEditCalcPreview();
+    }
+
+    function readEditFormRecord() {
+      return {
+        date: document.getElementById('ed_date').value.trim(),
+        worker: document.getElementById('ed_worker').value,
+        process: document.getElementById('ed_process').value,
+        shiftMin: document.getElementById('ed_shiftMin').value.trim(),
+        idleMin: document.getElementById('ed_idleMin').value.trim() || 0,
+        inspectionMin: document.getElementById('ed_inspectionMin').value.trim(),
+        totalCount: document.getElementById('ed_totalCount').value.trim(),
+        processDefect: document.getElementById('ed_processDefect').value.trim() || 0,
+        materialDefect: document.getElementById('ed_materialDefect').value.trim() || 0,
+        reason: document.getElementById('ed_reason').value.trim(),
+        remarks: document.getElementById('ed_remarks').value.trim(),
+        reworkDate: document.getElementById('ed_reworkDate').value.trim(),
+        reportTo: document.getElementById('ed_reportTo').value
+      };
+    }
+
+    function updateEditCalcPreview() {
+      const rec = readEditFormRecord();
+      const m = calcMetrics(rec);
+      const b = document.getElementById('editCalcBanner');
+      b.className = 'calc-banner ' + (m.needsReason ? 'warn' : 'ok');
+      const rateStr = m.ratePct !== null ? (m.ratePct + '%') : '目標未設定';
+      const avgStr = m.hourlyAvg !== null ? (m.hourlyAvg.toFixed(1) + '個/h') : '-';
+      b.innerHTML = (m.needsReason ? '⚠️ ' : '✅ ') + '良品数: ' + (m.good !== null ? m.good : '-') +
+        '個 ／ 1時間平均: ' + avgStr + ' ／ 達成率: <strong>' + rateStr + '</strong>';
+    }
+
+    function saveRowEdit() {
+      if (editingIndex < 0 || editingIndex >= queue.length) { showReview(); return; }
+      const rec = readEditFormRecord();
+      if (!rec.shiftMin || !rec.totalCount) {
+        alert('シフト時間と総合計を入力してください。');
+        return;
+      }
+      queue[editingIndex] = rec;
+      editingIndex = -1;
+      showReview();
+    }
+
+    function redoRowByVoice() {
+      if (editingIndex < 0 || editingIndex >= queue.length) { showReview(); return; }
+      const r = queue[editingIndex];
+      current = createEmptyRecord(r.date || INIT_DATA.todayStr, r.worker || '');
+      stepIndex = 2; // ライン工程名から音声でやり直し
+      showOnly('wizardCard');
+      renderStep(true);
     }
 
     function removeQueueRow(idx) {
