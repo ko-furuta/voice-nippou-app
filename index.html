@@ -180,7 +180,7 @@
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 8px;
-      max-height: 260px;
+      max-height: 310px;
       overflow-y: auto;
       padding: 2px 0;
     }
@@ -358,6 +358,25 @@
       font-size: 0.88rem;
       color: #4b5563;
     }
+    .proc-section-title {
+      width: 100%;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin: 4px 0 2px;
+    }
+    .chip-top {
+      background: #fff;
+      color: var(--primary);
+      border: 2px solid var(--primary);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip-top:hover { background: var(--primary-light); }
+    .chip-top.selected { background: var(--primary); color: #fff; }
   </style>
 </head>
 <body>
@@ -516,6 +535,8 @@
     let ALLOWED_REASONS = [];
     let ALLOWED_REPORT_TO = [];
     let REPORT_TO_ALIASES = {};
+    let WORKER_TOP_PROCESSES = {};
+    let displayedProcessList = [];
     let WORKER_ALIASES = {};
 
     function matchAllowedReason(text) {
@@ -615,7 +636,7 @@
         id: 'process',
         title: 'どのライン工程を作業しましたか？',
         prompt: 'ライン工程名を教えてください。',
-        sub: '工程名を声で言うか、下の候補ボタンから選んでください。',
+        sub: 'よく使う工程の番号（例：「1番」「3番」）を声で言うか、下のボタンをタップしてください。',
         type: 'process'
       },
       {
@@ -797,6 +818,7 @@
     function onInitSuccess(data) {
       INIT_DATA = data;
       if (data.reportToAliases && typeof data.reportToAliases === "object") REPORT_TO_ALIASES = data.reportToAliases;
+      if (data.workerTopProcesses && typeof data.workerTopProcesses === "object") WORKER_TOP_PROCESSES = data.workerTopProcesses;
       ALLOWED_REASONS = Array.isArray(data.allowedReasons) ? data.allowedReasons : [];
       ALLOWED_REPORT_TO = Array.isArray(data.allowedReportTo) ? data.allowedReportTo : [];
       WORKER_ALIASES = (data.workerAliases && typeof data.workerAliases === 'object') ? data.workerAliases : {};
@@ -1202,18 +1224,122 @@
 
     function filterWorkerChips(val) { renderWorkerChips(val); }
 
+    function getLocalRecentProcesses(worker) {
+      try {
+        const raw = localStorage.getItem('voice_nippou_recent_proc_v1');
+        const map = raw ? JSON.parse(raw) : {};
+        return Array.isArray(map[worker]) ? map[worker] : [];
+      } catch (e) { return []; }
+    }
+
+    function saveLocalRecentProcess(worker, procName) {
+      if (!worker || !procName) return;
+      try {
+        const raw = localStorage.getItem('voice_nippou_recent_proc_v1');
+        const map = raw ? JSON.parse(raw) : {};
+        const arr = Array.isArray(map[worker]) ? map[worker] : [];
+        const next = [procName].concat(arr.filter(function (x) { return x !== procName; })).slice(0, 8);
+        map[worker] = next;
+        localStorage.setItem('voice_nippou_recent_proc_v1', JSON.stringify(map));
+      } catch (e) {}
+    }
+
+    function getTopProcessesForCurrentWorker() {
+      const w = (current.worker || '').trim();
+      const fromApi = (w && WORKER_TOP_PROCESSES[w]) ? WORKER_TOP_PROCESSES[w] : [];
+      const fromLocal = w ? getLocalRecentProcesses(w) : [];
+      const merged = [];
+      fromLocal.concat(fromApi).forEach(function (name) {
+        if (merged.indexOf(name) === -1 && INIT_DATA && INIT_DATA.processes.some(function (p) { return p.name === name; })) {
+          merged.push(name);
+        }
+      });
+      return merged.slice(0, 8);
+    }
+
     function renderProcessChips(query) {
       const chipsArea = document.getElementById('chipsArea');
       chipsArea.innerHTML = '';
-      const ranked = rankProcesses(query);
+      displayedProcessList = [];
+      const q = (query || '').trim();
+
+      if (!q) {
+        const topNames = getTopProcessesForCurrentWorker();
+        if (topNames.length > 0) {
+          const title1 = document.createElement('div');
+          title1.className = 'proc-section-title';
+          title1.textContent = '★ ' + (current.worker || 'あなた') + ' がよく使う工程（番号を声で言うかタップで即確定）';
+          chipsArea.appendChild(title1);
+
+          topNames.forEach(function (name) {
+            const proc = INIT_DATA.processes.find(function (p) { return p.name === name; });
+            if (!proc) return;
+            displayedProcessList.push(proc);
+            const num = displayedProcessList.length;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'chip-top' + (current.process === proc.name ? ' selected' : '');
+            btn.textContent = num + '. ' + proc.name + (proc.hourlyTarget ? ('（目標' + proc.hourlyTarget + '/h）') : '');
+            btn.onclick = function () {
+              document.getElementById('mainInput').value = proc.name;
+              current.process = proc.name;
+              saveLocalRecentProcess(current.worker, proc.name);
+              nextStep();
+            };
+            chipsArea.appendChild(btn);
+          });
+
+          const title2 = document.createElement('div');
+          title2.className = 'proc-section-title';
+          title2.style.marginTop = '10px';
+          title2.style.color = '#6b7280';
+          title2.textContent = '▼ その他の工程（上の検索欄または声でも探せます）';
+          chipsArea.appendChild(title2);
+        }
+
+        const others = INIT_DATA.processes.filter(function (p) { return topNames.indexOf(p.name) === -1; });
+        others.slice(0, 20).forEach(function (proc) {
+          displayedProcessList.push(proc);
+          const num = displayedProcessList.length;
+          const label = num + '. ' + proc.name + (proc.hourlyTarget ? ('（目標' + proc.hourlyTarget + '/h）') : '');
+          addChip(chipsArea, label, function () {
+            document.getElementById('mainInput').value = proc.name;
+            current.process = proc.name;
+            saveLocalRecentProcess(current.worker, proc.name);
+            nextStep();
+          }, current.process === proc.name);
+        });
+        return;
+      }
+
+      const ranked = rankProcesses(q);
       ranked.slice(0, 18).forEach(function (item) {
-        const label = item.proc.name + (item.proc.hourlyTarget ? ('（目標' + item.proc.hourlyTarget + '/h）') : '');
+        displayedProcessList.push(item.proc);
+        const num = displayedProcessList.length;
+        const label = num + '. ' + item.proc.name + (item.proc.hourlyTarget ? ('（目標' + item.proc.hourlyTarget + '/h）') : '');
         addChip(chipsArea, label, function () {
           document.getElementById('mainInput').value = item.proc.name;
           current.process = item.proc.name;
+          saveLocalRecentProcess(current.worker, item.proc.name);
           nextStep();
         }, current.process === item.proc.name);
       });
+    }
+
+    function matchProcessByNumber(spoken) {
+      const q = normalizeText(spoken).replace(/(です|お願い|おねがい)$/, '');
+      if (!q || !displayedProcessList.length) return null;
+      const m = q.match(/^(\d{1,2})(番|ばん|番目|ばんめ)?$/);
+      if (m) {
+        const idx = Number(m[1]) - 1;
+        if (idx >= 0 && idx < displayedProcessList.length) return displayedProcessList[idx];
+      }
+      const cleaned = q.replace(/(番|ばん|番目|ばんめ)$/, '');
+      const kNum = parseNumberFromSpeech(cleaned);
+      if (kNum !== null && kNum >= 1 && kNum <= displayedProcessList.length && (/(番|ばん|番目|ばんめ)$/.test(q) || q.length <= 3)) {
+        return displayedProcessList[kNum - 1];
+      }
+      return null;
     }
 
     function filterProcessChips(val) { renderProcessChips(val); }
@@ -1291,20 +1417,32 @@
       }
 
       if (step.type === 'process') {
+        // 1. まず番号指定（「1番」「3」「五番」等）をチェック → 該当すれば即確定して次ステップへ！
+        const byNum = matchProcessByNumber(text);
+        if (byNum) {
+          document.getElementById('mainInput').value = byNum.name;
+          current.process = byNum.name;
+          saveLocalRecentProcess(current.worker, byNum.name);
+          document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + byNum.name;
+          setTimeout(nextStep, 260);
+          return;
+        }
+        // 2. 工程名の音声検索
         const ranked = rankProcesses(text);
         renderProcessChips(text);
         if (ranked.length && ranked[0].score >= 2) {
           const best = ranked[0].proc.name;
           document.getElementById('mainInput').value = best;
           current.process = best;
+          saveLocalRecentProcess(current.worker, best);
           document.getElementById('transcriptBox').textContent =
-            '聞き取り：「' + text + '」→ 候補1位：' + best + '（合っていれば「はい」「次へ」と声でOK！違えば言い直すか下からタップ）';
+            '聞き取り：「' + text + '」→ 候補1位：' + best + '（合っていれば「はい」「次へ」と声でOK！違えば番号か言い直し）';
           scheduleMicRestart(250);
         } else {
           document.getElementById('mainInput').value = '';
           renderProcessChips('');
           document.getElementById('transcriptBox').textContent =
-            '聞き取り：「' + text + '」に一致する工程が見つかりませんでした。もう一度お話しください（下のボタンからも選べます）';
+            '聞き取り：「' + text + '」に一致する工程が見つかりませんでした。番号（1番〜8番）または工程名でもう一度お話しください。';
           scheduleMicRestart(250);
         }
         return;
