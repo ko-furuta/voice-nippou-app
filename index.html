@@ -693,13 +693,299 @@
         font-size: 1.55rem !important;
       }
     }
+    /* ===== v3.0 デザイン刷新：案2（クリーン・ミニマル白 × 澄んだブルーアクセント） ===== */
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-light: #eff6ff;
+      --primary-border: #bfdbfe;
+      --ink: #0f172a;
+      --accent: #dc2626;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    body {
+      background: #f8fafc !important;
+      color: #0f172a !important;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border-bottom: 1.5px solid #e2e8f0;
+      padding: 12px 24px !important;
+    }
+    header h1 {
+      color: #0f172a !important;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      background: #eff6ff !important;
+      color: #1d4ed8 !important;
+      border: 1px solid #bfdbfe;
+      font-weight: 700;
+    }
+    .toggle-btn {
+      background: #ffffff !important;
+      color: #334155 !important;
+      border: 1px solid #cbd5e1 !important;
+      font-weight: 700;
+    }
+    .toggle-btn:hover {
+      border-color: #2563eb !important;
+      color: #1d4ed8 !important;
+      background: #eff6ff !important;
+    }
+    .card {
+      background: #ffffff !important;
+      border: 1px solid #e2e8f0;
+      border-radius: 18px !important;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04) !important;
+    }
+    .progress-wrap {
+      color: #475569 !important;
+      font-weight: 600;
+    }
+    .progress-bar {
+      height: 5px !important;
+      background: #e2e8f0 !important;
+    }
+    .progress-fill {
+      background: linear-gradient(90deg, #2563eb, #3b82f6) !important;
+    }
+    .question-hero {
+      border-left: 5px solid #2563eb !important;
+      padding: 4px 0 4px 16px !important;
+      margin: 10px 0 18px !important;
+    }
+    .question-text {
+      color: #0f172a !important;
+      letter-spacing: -0.025em !important;
+    }
+    .question-sub {
+      color: #64748b !important;
+    }
+    .prev-entry-banner {
+      background: #f8fafc !important;
+      border: 1.5px solid #bfdbfe !important;
+      border-radius: 12px !important;
+      padding: 8px 14px !important;
+    }
+    .prev-entry-tag {
+      background: #2563eb !important;
+      color: #ffffff !important;
+    }
+    .prev-entry-text {
+      color: #334155 !important;
+    }
+    .prev-entry-val {
+      color: #1d4ed8 !important;
+    }
+    .prev-entry-fix-btn {
+      background: #ffffff !important;
+      color: #2563eb !important;
+      border: 1.5px solid #93c5fd !important;
+      border-radius: 999px !important;
+      padding: 5px 14px !important;
+    }
+    .prev-entry-fix-btn:hover {
+      background: #eff6ff !important;
+      border-color: #2563eb !important;
+    }
+    .mic-btn {
+      background: #0f172a !important;
+      color: #ffffff !important;
+      border-radius: 999px !important;
+      width: auto !important;
+      min-width: 210px;
+      height: 54px !important;
+      padding: 0 26px !important;
+      font-size: 1.05rem !important;
+      font-weight: 700 !important;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18) !important;
+    }
+    .mic-btn:hover {
+      background: #1e293b !important;
+      transform: translateY(-1px);
+    }
+    .mic-btn.listening {
+      background: #dc2626 !important;
+      box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.16) !important;
+    }
+    .mic-status {
+      color: #2563eb !important;
+      font-weight: 600;
+    }
+    .transcript-box {
+      background: #f8fafc !important;
+      border: 1.5px solid #cbd5e1 !important;
+      border-radius: 12px !important;
+      color: #1e293b !important;
+    }
+    .transcript-box.big-confirm {
+      background: #eff6ff !important;
+      border: 2px solid #2563eb !important;
+      color: #1d4ed8 !important;
+    }
+    .input-row input, .input-row textarea {
+      border: 1.5px solid #cbd5e1 !important;
+      border-radius: 12px !important;
+      background: #ffffff;
+      color: #0f172a;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .input-row input:focus, .input-row textarea:focus {
+      border-color: #2563eb !important;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    .proc-section-title {
+      color: #1d4ed8 !important;
+      font-size: 0.88rem !important;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #e2e8f0;
+      margin: 8px 0 6px !important;
+    }
+    .chip {
+      background: #ffffff !important;
+      color: #1e293b !important;
+      border: 1.5px solid #cbd5e1 !important;
+      border-radius: 12px !important;
+      font-weight: 700;
+      transition: all 0.14s ease;
+    }
+    .chip:hover {
+      border-color: #2563eb !important;
+      color: #1d4ed8 !important;
+      background: #eff6ff !important;
+    }
+    .chip.selected {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      border-color: #2563eb !important;
+    }
+    .chip-top {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border: 1.5px solid #93c5fd !important;
+      border-left: 4px solid #2563eb !important;
+      border-radius: 12px !important;
+      font-weight: 700;
+      transition: all 0.14s ease;
+    }
+    .chip-top:hover {
+      background: #eff6ff !important;
+      border-color: #2563eb !important;
+      color: #1d4ed8 !important;
+    }
+    .chip-top.selected {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      border-color: #2563eb !important;
+    }
+    .chip-group {
+      background: #f8fafc !important;
+      color: #1d4ed8 !important;
+      border: 1.5px solid #bfdbfe !important;
+      border-radius: 12px !important;
+      font-weight: 700;
+      transition: all 0.14s ease;
+    }
+    .chip-group:hover {
+      background: #eff6ff !important;
+      border-color: #2563eb !important;
+    }
+    .filter-bar {
+      background: #eff6ff !important;
+      border: 1.5px solid #bfdbfe !important;
+      border-radius: 12px !important;
+      color: #1e3a8a !important;
+    }
+    .filter-tag {
+      background: #2563eb !important;
+      color: #ffffff !important;
+    }
+    .btn-primary {
+      background: #2563eb !important;
+      color: #ffffff !important;
+      border-radius: 12px !important;
+    }
+    .btn-primary:hover {
+      background: #1d4ed8 !important;
+    }
+    .btn-secondary {
+      background: #f1f5f9 !important;
+      color: #334155 !important;
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 12px !important;
+    }
+    .btn-secondary:hover {
+      background: #e2e8f0 !important;
+    }
+    .btn-ok {
+      background: #0f172a !important;
+      color: #ffffff !important;
+      border-radius: 12px !important;
+    }
+    .btn-ok:hover {
+      background: #1e293b !important;
+    }
+    .review-card-item {
+      background: #ffffff !important;
+      border: 1.5px solid #e2e8f0 !important;
+      border-left: 4px solid #2563eb !important;
+      border-radius: 14px !important;
+    }
+    .review-btn-edit {
+      background: #eff6ff !important;
+      color: #1d4ed8 !important;
+      border: 1.5px solid #93c5fd !important;
+      border-radius: 10px !important;
+    }
+    .review-btn-edit:hover {
+      background: #dbeafe !important;
+      border-color: #2563eb !important;
+    }
+    .summary-pill {
+      background: #f8fafc !important;
+      border: 1px solid #e2e8f0 !important;
+      border-radius: 12px !important;
+    }
+    .summary-pill .sp-item {
+      background: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #334155 !important;
+    }
+    .summary-pill .sp-item.sp-latest {
+      background: #eff6ff !important;
+      border-color: #2563eb !important;
+      color: #1d4ed8 !important;
+    }
+    @media (max-width: 640px) {
+      header {
+        padding: 10px 14px !important;
+      }
+      .mic-btn {
+        width: 100% !important;
+        height: 62px !important;
+        border-radius: 14px !important;
+        font-size: 1.15rem !important;
+      }
+    }
   </style>
 </head>
 <body>
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v2.10</span>
+      <span class="badge" id="verBadge">v3.0</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -761,7 +1047,7 @@
       </div>
 
       <div class="mic-area">
-        <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="クリックして声で回答">🎤</button>
+        <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="クリックして声で回答">🎤 声で答える</button>
         <div class="mic-status" id="micStatus">マイクボタンを押して話してください</div>
         <div class="transcript-box" id="transcriptBox"></div>
       </div>
@@ -1190,7 +1476,7 @@
       if (IS_MOBILE) {
         btn.textContent = listening ? '🔴 聞いています…（タップで停止）' : '🎤 タップして声で答える';
       } else {
-        btn.textContent = '🎤';
+        btn.textContent = listening ? '🔴 聞いています…' : '🎤 声で答える';
       }
       btn.classList.toggle('listening', !!listening);
     }
@@ -2128,7 +2414,7 @@
       const title2 = document.createElement('div');
       title2.className = 'proc-section-title';
       title2.style.marginTop = '12px';
-      title2.style.color = '#92400e';
+      title2.style.color = '#1d4ed8';
       title2.textContent = '① 品番・製品グループから選ぶ（タップまたは声で品番を言って絞り込み）';
       chipsArea.appendChild(title2);
 
