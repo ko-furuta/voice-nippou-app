@@ -236,14 +236,48 @@
     .summary-pill {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
-      font-size: 0.85rem;
-      margin-bottom: 12px;
+      font-size: 0.96rem;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background: #eef6ff;
+      border: 2px solid #93c5fd;
+      border-radius: 12px;
     }
-    .summary-pill span {
-      background: #f3f4f6;
-      padding: 4px 10px;
-      border-radius: 8px;
+    .summary-pill-title {
+      width: 100%;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #1e40af;
+      margin-bottom: 2px;
+    }
+    .summary-pill .sp-item {
+      background: #ffffff;
+      border: 1.5px solid #60a5fa;
+      color: #1e3a8a;
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .summary-pill .sp-item:hover {
+      background: #dbeafe;
+    }
+    .summary-pill .sp-item.sp-latest {
+      background: #1f4e79;
+      color: #ffffff;
+      border-color: #1f4e79;
+      box-shadow: 0 2px 6px rgba(31,78,121,0.28);
+    }
+    .summary-pill .sp-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      opacity: 0.82;
     }
     table {
       width: 100%;
@@ -552,7 +586,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v2.6</span>
+      <span class="badge" id="verBadge">v2.7</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1312,16 +1346,38 @@
       const dp = document.getElementById('inlineDatePicker');
       if (dp) dp.value = current.date || INIT_DATA.todayStr;
 
-      // 入力済みサマリーバッジ
+      // 入力済みサマリー（全項目をどんどん表示・直前入力を強調・タップでその項目へ戻って修正可能）
       const pills = [];
-      if (current.date) pills.push('📅 ' + current.date);
-      if (current.worker) pills.push('👤 ' + current.worker);
-      if (current.process) pills.push('⚙️ ' + current.process);
-      if (current.shiftMin !== '') pills.push('⏱ ' + current.shiftMin + '分');
-      if (current.totalCount !== '') pills.push('📦 計' + current.totalCount + '個');
-      document.getElementById('summaryPills').innerHTML = pills.map(function (p) {
-        return '<span>' + escapeHtml(p) + '</span>';
-      }).join('');
+      if (current.date) pills.push({ label: '日付', val: current.date, step: -1 });
+      if (current.worker) pills.push({ label: '作業者', val: current.worker, step: 1 });
+      if (current.process) pills.push({ label: '工程', val: current.process, step: 2 });
+      if (current.shiftMin !== '') pills.push({ label: 'シフト', val: current.shiftMin + '分', step: 3 });
+      if (stepIndex > 4) pills.push({ label: '未作業', val: (current.idleMin || 0) + '分', step: 4 });
+      if (stepIndex > 5) pills.push({ label: '設備点検', val: (current.inspectionMin !== '' ? current.inspectionMin + '分' : 'なし'), step: 5 });
+      if (current.totalCount !== '') pills.push({ label: '総合計', val: current.totalCount + '個', step: 6 });
+      if (stepIndex > 7) pills.push({ label: '工廃', val: (current.processDefect || 0) + '個', step: 7 });
+      if (stepIndex > 8) pills.push({ label: '材廃', val: (current.materialDefect || 0) + '個', step: 8 });
+      if (stepIndex > 9 && (current.reason || current.remarks)) {
+        pills.push({ label: '理由/備考', val: [current.reason, current.remarks].filter(Boolean).join(' / '), step: 9 });
+      }
+      if (current.reportTo) pills.push({ label: '報告先', val: current.reportTo, step: 10 });
+
+      const spEl = document.getElementById('summaryPills');
+      if (pills.length <= 1) {
+        spEl.style.display = 'none';
+        spEl.innerHTML = '';
+      } else {
+        spEl.style.display = 'flex';
+        spEl.innerHTML = '<div class="summary-pill-title">📋 入力済みの内容（タップするとその項目をすぐ修正できます）</div>' +
+          pills.map(function (p, i) {
+            const isLatest = (i === pills.length - 1);
+            const cls = 'sp-item' + (isLatest ? ' sp-latest' : '');
+            const clickAttr = p.step >= 1 ? (' onclick="jumpToStep(' + p.step + ')"') : '';
+            return '<button type="button" class="' + cls + '"' + clickAttr + '>' +
+              '<span class="sp-label">' + escapeHtml(p.label) + ':</span> ' + escapeHtml(p.val) +
+              '</button>';
+          }).join('');
+      }
 
       // 達成率バナー（総合計入力以降に表示）
       const calcBanner = document.getElementById('calcBanner');
@@ -2225,6 +2281,15 @@
           queue.push(Object.assign({}, current));
           showLoopCard();
         }
+      }
+    }
+
+    function jumpToStep(targetIdx) {
+      stopMicCleanly();
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      if (targetIdx >= 1 && targetIdx < STEPS.length) {
+        stepIndex = targetIdx;
+        renderStep(!IS_MOBILE);
       }
     }
 
