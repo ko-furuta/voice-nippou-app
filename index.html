@@ -1128,6 +1128,13 @@
       updateMicButtonLabel(false);
     }
 
+    function speak(text, autoListenAfter) {
+      // 音声読み上げなし（画面の文字質問のみ）。PCでは待ち時間ゼロで即マイク待機へ
+      if (autoListenAfter) {
+        scheduleMicRestart(150);
+      }
+    }
+
     function stopMicCleanly() {
       pendingMicRestart = false;
       if (!recognition) return;
