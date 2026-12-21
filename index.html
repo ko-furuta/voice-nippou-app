@@ -632,13 +632,74 @@
       border: 2px solid #10b981;
       text-align: center;
     }
+    /* ===== v2.9 視覚優先度：質問を画面最大の主役に・入力済みは下部へ整理 ===== */
+    .question-hero {
+      border-left: 6px solid var(--primary);
+      padding: 6px 0 6px 16px;
+      margin: 8px 0 14px;
+    }
+    .question-text {
+      font-size: 2.05rem !important;
+      line-height: 1.28;
+      font-weight: 800;
+      margin: 0 0 6px;
+      color: #0f172a;
+      letter-spacing: -0.01em;
+    }
+    .question-sub {
+      font-size: 0.94rem;
+      color: #4b5563;
+      margin: 0;
+    }
+    .prev-entry-banner {
+      padding: 7px 14px !important;
+      margin-bottom: 10px !important;
+      border-width: 1.5px !important;
+    }
+    .prev-entry-val {
+      font-size: 1.08rem !important;
+    }
+    .prev-entry-fix-btn {
+      padding: 4px 12px !important;
+      font-size: 0.85rem !important;
+    }
+    .summary-pill {
+      margin-top: 18px !important;
+      margin-bottom: 0 !important;
+      padding: 10px 12px !important;
+      background: #f8fafc !important;
+      border: 1.5px solid #cbd5e1 !important;
+    }
+    .summary-pill-title {
+      color: #475569 !important;
+    }
+    .summary-pill .sp-item {
+      padding: 5px 10px !important;
+      font-size: 0.88rem !important;
+      border-color: #94a3b8 !important;
+      color: #1e293b !important;
+    }
+    .summary-pill .sp-item.sp-latest {
+      background: #0f766e !important;
+      border-color: #0f766e !important;
+      color: #fff !important;
+    }
+    @media (max-width: 640px) {
+      .question-hero {
+        border-left-width: 5px;
+        padding: 4px 0 4px 12px;
+      }
+      .question-text {
+        font-size: 1.55rem !important;
+      }
+    }
   </style>
 </head>
 <body>
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v2.8</span>
+      <span class="badge" id="verBadge">v2.9</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -691,12 +752,13 @@
       </div>
       <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
 
-      <div class="summary-pill" id="summaryPills"></div>
+      <div class="prev-entry-banner" id="prevEntryBanner"></div>
       <div class="calc-banner" id="calcBanner"></div>
 
-      <div class="prev-entry-banner" id="prevEntryBanner"></div>
-      <h2 class="question-text" id="questionText"></h2>
-      <p class="question-sub" id="questionSub"></p>
+      <div class="question-hero">
+        <h2 class="question-text" id="questionText"></h2>
+        <p class="question-sub" id="questionSub"></p>
+      </div>
 
       <div class="mic-area">
         <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="クリックして声で回答">🎤</button>
@@ -713,6 +775,8 @@
           <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">次へ →</button>
         </div>
       </div>
+
+      <div class="summary-pill" id="summaryPills"></div>
     </div>
 
     <!-- 複数工程ループ確認画面 -->
@@ -893,7 +957,7 @@
       },
       {
         id: 'process',
-        title: 'どのライン工程を作業しましたか？',
+        title: 'どの製品（品番）を作業しましたか？',
         prompt: 'ライン工程名を教えてください。',
         sub: 'よく使う工程の番号（1番〜8番）か、下の「品番グループ」から少しずつ絞り込めます（声で「品番」→「外観」→「あり」のように続けて絞れます）。',
         type: 'process'
@@ -1856,7 +1920,27 @@
       return merged.slice(0, 8);
     }
 
+    function updateProcessStageHeading() {
+      const qEl = document.getElementById('questionText');
+      const sEl = document.getElementById('questionSub');
+      if (!qEl || !sEl) return;
+      if (procGroupFilter && procWorkFilter) {
+        qEl.textContent = '「' + procGroupFilter + ' / ' + procWorkFilter + '」の詳細は？';
+        sEl.textContent = '③ 詳細（現品票なし・あり等）を声で「あり」「なし」、または番号で選んでください。';
+      } else if (procGroupFilter) {
+        qEl.textContent = '「' + procGroupFilter + '」のどの作業をしましたか？';
+        sEl.textContent = '② 作業内容を番号または声で言うか、下のボタンから選んでください。';
+      } else if (procTextFilters.length > 0) {
+        qEl.textContent = '絞り込んだ候補から選んでください';
+        sEl.textContent = '番号を声で言うか、続きの言葉・タップで選んでください（やり直すなら「リセット」）。';
+      } else {
+        qEl.textContent = 'どの製品（品番）を作業しましたか？';
+        sEl.textContent = '① よく使う工程の番号（1番〜8番）、または下の製品・品番を選んでください。';
+      }
+    }
+
     function renderProcessChips(query) {
+      if (STEPS[stepIndex] && STEPS[stepIndex].type === 'process') updateProcessStageHeading();
       const chipsArea = document.getElementById('chipsArea');
       chipsArea.innerHTML = '';
       displayedProcessList = [];
