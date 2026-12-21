@@ -633,6 +633,8 @@
     let pendingMicRestart = false;
     let micPausedByUser = false;
     let noSpeechRetries = 0;
+    const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '');
+    let lastMicStartWasManual = false;
     let queue = []; // 1人分の複数工程リスト
     let editingIndex = -1;
     let current = {};
@@ -962,47 +964,55 @@
         '<p style="color:#b91c1c; font-weight:700;">読み込みエラー: ' + escapeHtml(err.message || String(err)) + '</p><button class="btn btn-primary" onclick="openSettings()">⚙️ 接続先URLを変更する</button>';
     }
 
-    function initSpeechRecognition() {
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) return;
-      recognition = new SpeechRec();
-      recognition.lang = 'ja-JP';
-      recognition.interimResults = true;
-      recognition.continuous = false;
+    function bindRecognitionHandlers(rec) {
+      rec.lang = 'ja-JP';
+      rec.interimResults = true;
+      rec.continuous = false;
 
-      recognition.onstart = function () {
+      rec.onstart = function () {
         isListening = true;
         pendingMicRestart = false;
         document.getElementById('micBtn').classList.add('listening');
         document.getElementById('micStatus').textContent = '聞いています... お話しください';
       };
-      recognition.onend = function () {
+      rec.onend = function () {
         isListening = false;
         document.getElementById('micBtn').classList.remove('listening');
-        if (pendingMicRestart && !micPausedByUser && !document.getElementById('wizardCard').classList.contains('hidden')) {
+        if (!IS_MOBILE && pendingMicRestart && !micPausedByUser && !document.getElementById('wizardCard').classList.contains('hidden')) {
           pendingMicRestart = false;
           document.getElementById('micStatus').textContent = 'もう一度聞いています...';
-          setTimeout(startMicSafe, 180);
+          setTimeout(function () { startMicSafe(false); }, 200);
           return;
         }
-        document.getElementById('micStatus').textContent = 'マイクボタンを押して話してください';
+        pendingMicRestart = false;
+        document.getElementById('micStatus').textContent = IS_MOBILE
+          ? '🎤 マイクボタンをタップして話してください'
+          : 'マイクボタンを押して話してください';
       };
-      recognition.onerror = function (e) {
+      rec.onerror = function (e) {
         isListening = false;
         document.getElementById('micBtn').classList.remove('listening');
-        if (e.error === 'no-speech' && !micPausedByUser && noSpeechRetries < 2 && !document.getElementById('wizardCard').classList.contains('hidden')) {
+        if (e.error === 'aborted') {
+          return;
+        }
+        if (!IS_MOBILE && e.error === 'no-speech' && !micPausedByUser && noSpeechRetries < 2 && !document.getElementById('wizardCard').classList.contains('hidden')) {
           noSpeechRetries++;
           pendingMicRestart = true;
           document.getElementById('micStatus').textContent = '声が聞き取れませんでした。もう一度お話しください...';
           return;
         }
-        if (e.error === 'aborted' && pendingMicRestart) {
+        pendingMicRestart = false;
+        if ((e.error === 'not-allowed' || e.error === 'service-not-allowed') && !lastMicStartWasManual) {
+          document.getElementById('micStatus').textContent = '🎤 マイクボタンをタップして話してください';
           return;
         }
-        pendingMicRestart = false;
-        document.getElementById('micStatus').textContent = '音声認識エラー（' + e.error + '）。もう一度押すか手入力してください。';
+        if (e.error === 'no-speech') {
+          document.getElementById('micStatus').textContent = '声が聞き取れませんでした。マイクを押してもう一度お話しください。';
+          return;
+        }
+        document.getElementById('micStatus').textContent = '音声認識エラー（' + e.error + '）。マイクを押し直すか、下のボタン／キーボードで入力してください。';
       };
-      recognition.onresult = function (event) {
+      rec.onresult = function (event) {
         let interim = '';
         let finalText = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -1020,6 +1030,13 @@
       };
     }
 
+    function initSpeechRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return;
+      recognition = new SpeechRec();
+      bindRecognitionHandlers(recognition);
+    }
+
     function toggleTTS() {
       ttsEnabled = !ttsEnabled;
       document.getElementById('ttsToggleBtn').textContent = ttsEnabled ? '🔊 音声読み上げ：ON' : '🔇 音声読み上げ：OFF';
@@ -1033,38 +1050,87 @@
       }
     }
 
-    function startMicSafe() {
-      if (!recognition || micPausedByUser) return;
-      if (isListening) {
-        pendingMicRestart = true;
+    function stopMicCleanly() {
+      pendingMicRestart = false;
+      if (!recognition) return;
+      try {
+        if (isListening) recognition.abort();
+      } catch (e) {}
+      isListening = false;
+      const btn = document.getElementById('micBtn');
+      if (btn) btn.classList.remove('listening');
+    }
+
+    function startMicSafe(isManual) {
+      if (micPausedByUser && !isManual) return;
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return;
+
+      lastMicStartWasManual = !!isManual;
+      if (IS_MOBILE && !isManual) {
+        // スマホ（iOS/Android）では自動起動がブラウザ側でブロックされるため、タップ待機表示にする
+        const st = document.getElementById('micStatus');
+        if (st) st.textContent = '🎤 マイクボタンをタップして話してください（ボタン選択もOK）';
         return;
       }
-      try { recognition.start(); } catch (e) {}
+
+      if (isListening) {
+        if (isManual) {
+          stopMicCleanly();
+        } else {
+          pendingMicRestart = true;
+          return;
+        }
+      }
+
+      try {
+        if (IS_MOBILE) {
+          // モバイルでは毎回クリーンなインスタンスを作って同期的にstart()する
+          recognition = new SpeechRec();
+          bindRecognitionHandlers(recognition);
+        } else if (!recognition) {
+          initSpeechRecognition();
+        }
+        recognition.start();
+      } catch (e) {
+        if (!IS_MOBILE) {
+          setTimeout(function () {
+            if (!isListening && !micPausedByUser) {
+              try { recognition.start(); } catch (e2) {}
+            }
+          }, 350);
+        }
+      }
     }
 
     function scheduleMicRestart(delayMs) {
+      if (IS_MOBILE) {
+        const st = document.getElementById('micStatus');
+        if (st) st.textContent = '🎤 マイクボタンをタップして話してください';
+        return;
+      }
       if (!recognition || micPausedByUser) return;
       if (isListening) {
         pendingMicRestart = true;
       } else {
-        setTimeout(startMicSafe, delayMs || 220);
+        setTimeout(function () { startMicSafe(false); }, delayMs || 220);
       }
     }
 
     function toggleMic() {
-      if (!recognition) {
-        alert('このブラウザでは音声入力が使えません。Google Chrome または Microsoft Edge で開いてください。');
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        alert('このブラウザでは音声入力が使えません。Google Chrome または Safari / Edge で開いてください。');
         return;
       }
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (isListening) {
         micPausedByUser = true;
-        pendingMicRestart = false;
-        recognition.stop();
+        stopMicCleanly();
       } else {
         micPausedByUser = false;
         noSpeechRetries = 0;
-        startMicSafe();
+        startMicSafe(true);
       }
     }
 
@@ -1074,7 +1140,11 @@
       current = createEmptyRecord(INIT_DATA.todayStr, '');
       stepIndex = 1; // 日付は今日を初期セットし、作業者名から即スタート
       showOnly('wizardCard');
-      renderStep(true);
+      renderStep(!IS_MOBILE);
+      if (IS_MOBILE) {
+        // 開始ボタンのタップ操作内で同期的にマイク起動
+        startMicSafe(true);
+      }
     }
 
     function addAnotherProcess() {
@@ -1674,8 +1744,7 @@
     }
 
     function nextStep() {
-      pendingMicRestart = false;
-      if (isListening && recognition) recognition.stop();
+      stopMicCleanly();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (!readCurrentInputToState()) return;
 
@@ -1695,8 +1764,7 @@
     }
 
     function prevStep() {
-      pendingMicRestart = false;
-      if (isListening && recognition) recognition.stop();
+      stopMicCleanly();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (stepIndex > 1) {
         stepIndex--;
