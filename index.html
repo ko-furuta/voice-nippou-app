@@ -580,13 +580,65 @@
       font-weight: 700;
       cursor: pointer;
     }
+    .prev-entry-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #ecfdf5;
+      border: 2.5px solid #10b981;
+      border-radius: 12px;
+      padding: 10px 16px;
+      margin-bottom: 14px;
+    }
+    .prev-entry-banner.visible { display: flex; }
+    .prev-entry-text {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      color: #065f46;
+    }
+    .prev-entry-tag {
+      background: #10b981;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+    .prev-entry-val {
+      font-size: 1.32rem;
+      font-weight: 800;
+      color: #064e3b;
+    }
+    .prev-entry-fix-btn {
+      background: #fff;
+      color: #b45309;
+      border: 2px solid #f59e0b;
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .prev-entry-fix-btn:hover { background: #fef3c7; }
+    .transcript-box.big-confirm {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #065f46;
+      background: #ecfdf5;
+      border: 2px solid #10b981;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v2.7</span>
+      <span class="badge" id="verBadge">v2.8</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -642,6 +694,7 @@
       <div class="summary-pill" id="summaryPills"></div>
       <div class="calc-banner" id="calcBanner"></div>
 
+      <div class="prev-entry-banner" id="prevEntryBanner"></div>
       <h2 class="question-text" id="questionText"></h2>
       <p class="question-sub" id="questionSub"></p>
 
@@ -1379,6 +1432,23 @@
           }).join('');
       }
 
+      // 1つ前の入力を特大ハイライト表示（誤認識に0.1秒で気づいて即修正できるように）
+      const prevBanner = document.getElementById('prevEntryBanner');
+      const prevItem = pills.length >= 2 ? pills[pills.length - 1] : null;
+      if (prevBanner && prevItem && prevItem.step >= 1) {
+        prevBanner.className = 'prev-entry-banner visible';
+        prevBanner.innerHTML =
+          '<div class="prev-entry-text">' +
+            '<span class="prev-entry-tag">1つ前の入力</span>' +
+            '<span>' + escapeHtml(prevItem.label) + '：</span>' +
+            '<span class="prev-entry-val">' + escapeHtml(prevItem.val) + '</span>' +
+          '</div>' +
+          '<button type="button" class="prev-entry-fix-btn" onclick="jumpToStep(' + prevItem.step + ')">↩ 違う・すぐ直す</button>';
+      } else if (prevBanner) {
+        prevBanner.className = 'prev-entry-banner';
+        prevBanner.innerHTML = '';
+      }
+
       // 達成率バナー（総合計入力以降に表示）
       const calcBanner = document.getElementById('calcBanner');
       calcBanner.className = 'calc-banner';
@@ -1424,7 +1494,7 @@
 
       document.getElementById('questionText').textContent = qTitle;
       document.getElementById('questionSub').textContent = qSub;
-      document.getElementById('transcriptBox').classList.remove('visible');
+      document.getElementById('transcriptBox').classList.remove('visible', 'big-confirm');
       document.getElementById('transcriptBox').textContent = '';
 
       // 入力欄＆候補チップ描画
@@ -1996,7 +2066,7 @@
     // ===== 音声回答の解析 =====
     function handleVoiceResult(text) {
       const norm = normalizeText(text);
-      if (norm === 'もどる' || norm === 'やりなおし' || norm === 'まえへ' || norm === '戻る') {
+      if (/^(もどる|戻る|やりなおし|やり直し|まえへ|前へ|ちがう|違う|ちがいます|違います|まちがい|間違い)$/.test(norm)) {
         prevStep();
         return;
       }
@@ -2160,8 +2230,10 @@
         if (num !== null) {
           document.getElementById('mainInput').value = num;
           current[step.id] = num;
-          document.getElementById('transcriptBox').textContent = '聞き取り：「' + text + '」→ ' + num;
-          setTimeout(nextStep, 380);
+          const tbox = document.getElementById('transcriptBox');
+          tbox.classList.add('visible', 'big-confirm');
+          tbox.textContent = '✅ ' + num + '（聞き取り：「' + text + '」）';
+          setTimeout(nextStep, 850);
         } else {
           document.getElementById('transcriptBox').textContent =
             '聞き取り：「' + text + '」から数字を読み取れませんでした。もう一度お話しください。';
@@ -2688,15 +2760,55 @@
       return parseNumberFromSpeech(s);
     }
 
+    function parseMixedKanjiAndArabic(s) {
+      // 「5百」「5百20」「1千50」「2百五十」などの算用数字＋漢数字単位の混在を正確に計算
+      if (!/[千百十]/.test(s)) return null;
+      let total = 0;
+      let cur = 0;
+      let i = 0;
+      let matched = false;
+      const digits = { '零':0,'〇':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9 };
+      const units = { '千':1000,'百':100,'十':10 };
+      while (i < s.length) {
+        if (/\d/.test(s[i])) {
+          let numStr = '';
+          while (i < s.length && /\d/.test(s[i])) { numStr += s[i]; i++; }
+          cur = cur * Math.pow(10, numStr.length) + Number(numStr);
+          matched = true;
+        } else if (digits[s[i]] !== undefined) {
+          cur = cur * 10 + digits[s[i]];
+          matched = true;
+          i++;
+        } else if (units[s[i]] !== undefined) {
+          total += (cur === 0 ? 1 : cur) * units[s[i]];
+          cur = 0;
+          matched = true;
+          i++;
+        } else {
+          return null;
+        }
+      }
+      return matched ? (total + cur) : null;
+    }
+
     function parseNumberFromSpeech(text) {
       let s = String(text || '').normalize('NFKC').replace(/[,、。\s　]/g, '');
       if (!s) return null;
 
-      // 1. 半角数字が含まれていれば優先抽出（例: "1,050個", "370", "0個"）
+      // 末尾の単位を先に外す
+      const sClean = s.replace(/(個|こ|コ|つ|本|枚|件|分|ふん|ぷん)+$/, '');
+
+      // 1. 「5百」「5百20」「1千50」のように数字と漢数字単位が混ざっているケースを先に処理！（5百→5バグ防止）
+      if (/[千百十]/.test(sClean)) {
+        const mixed = parseMixedKanjiAndArabic(sClean);
+        if (mixed !== null) return mixed;
+      }
+
+      // 2. 純粋な半角数字が含まれていれば抽出（例: "1,050個", "500", "0個"）
       const m = s.match(/\d+/);
       if (m) return Number(m[0]);
 
-      // 2. 日本語音声認識でよくある「個数」誤変換・読み仮名（0〜10、nanaco等含む）を吸収
+      // 3. 日本語音声認識でよくある「個数」誤変換・読み仮名（0〜10＋ひらがな百の位）を吸収
       const sLower = s.toLowerCase();
       const exactDict = {
         'ぜろ':0,'ゼロ':0,'れい':0,'零':0,'〇':0,'ぜろこ':0,'ゼロコ':0,'ゼロ個':0,'れいこ':0,'zero':0,
@@ -2709,14 +2821,14 @@
         'ななこ':7,'ナナコ':7,'nanaco':7,'nanako':7,'七個':7,'菜々子':7,'奈々子':7,'七子':7,'ななつ':7,'七つ':7,'なな':7,'しち':7,
         'はっこ':8,'ハッコ':8,'八個':8,'発行':8,'発酵':8,'白光':8,'八戸':8,'やっつ':8,'八つ':8,'はち':8,
         'きゅうこ':9,'キュウコ':9,'九個':9,'急行':9,'旧校':9,'ここのつ':9,'九つ':9,'きゅう':9,
-        'じゅっこ':10,'じっこ':10,'十個':10,'実行':10,'とお':10,'十':10,'じゅう':10,'銃':10
+        'じゅっこ':10,'じっこ':10,'十個':10,'実行':10,'とお':10,'十':10,'じゅう':10,'銃':10,
+        'ひゃく':100,'にひゃく':200,'さんびゃく':300,'よんひゃく':400,'ごひゃく':500,
+        'ろっぴゃく':600,'ななひゃく':700,'はっぴゃく':800,'きゅうひゃく':900,'せん':1000
       };
       if (exactDict[sLower] !== undefined) return exactDict[sLower];
+      if (exactDict[sClean.toLowerCase()] !== undefined) return exactDict[sClean.toLowerCase()];
 
-      // 3. 末尾の単位（個・こ・コ・つ・本・枚・分・ふん・ぷん等）を外してから漢数字（0〜9999）を解析
-      s = s.replace(/(個|こ|コ|つ|本|枚|件|分|ふん|ぷん)+$/, '');
-      if (exactDict[s] !== undefined) return exactDict[s];
-      return parseKanjiInt(s);
+      return parseKanjiInt(sClean);
     }
 
     function parseKanjiInt(s) {
