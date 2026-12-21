@@ -552,6 +552,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
+      <span class="badge" id="verBadge">v2.5</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -2370,7 +2371,7 @@
       return String(str)
         .normalize('NFKC')
         .toLowerCase()
-        .replace(/[\s　・\-_()（）【】]/g, '');
+        .replace(/[\s　・\-_()（）【】、。.,!?！？]/g, '');
     }
 
     function normalizeForProcess(str) {
@@ -2400,16 +2401,17 @@
       const q = normalizeText(raw).replace(/(さん|です|です。)$/, '');
       if (!q || !INIT_DATA) return { match: null, candidates: [] };
 
-      // 1. 番号指定（例：「1番」「5」「12ばん」）
-      const numMatch = q.match(/^(\d{1,2})(番|ばん)?$/);
+      // 1. 番号指定（例：「1番」「5」「12ばん」「1番目」「一番」「いちばん」「五」すべて対応）
+      const qNoSuffix = q.replace(/(番目|ばんめ|番|ばん|号|ごう|個|こ)$/, '');
+      const numMatch = qNoSuffix.match(/^(\d{1,2})$/);
       if (numMatch) {
         const idx = Number(numMatch[1]) - 1;
         if (idx >= 0 && idx < INIT_DATA.workers.length) {
           return { match: INIT_DATA.workers[idx], candidates: [INIT_DATA.workers[idx]] };
         }
       }
-      const kanjiNum = parseNumberFromSpeech(q.replace(/(番|ばん)$/, ''));
-      if (kanjiNum !== null && /(番|ばん)$/.test(q) && kanjiNum >= 1 && kanjiNum <= INIT_DATA.workers.length) {
+      const kanjiNum = parseNumberFromSpeech(qNoSuffix);
+      if (kanjiNum !== null && kanjiNum >= 1 && kanjiNum <= INIT_DATA.workers.length && (/(番目|ばんめ|番|ばん|号|ごう)$/.test(q) || qNoSuffix.length <= 3)) {
         return { match: INIT_DATA.workers[kanjiNum - 1], candidates: [INIT_DATA.workers[kanjiNum - 1]] };
       }
 
