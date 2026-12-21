@@ -552,7 +552,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v2.5</span>
+      <span class="badge" id="verBadge">v2.6</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1395,6 +1395,7 @@
         renderWorkerChips('');
       } else if (step.type === 'process') {
         procGroupFilter = '';
+        procWorkFilter = '';
         procTextFilters = [];
         inputRow.innerHTML = '<input type="text" id="mainInput" placeholder="品番・工程名を検索（または下のグループから選択）" value="' + escapeHtml(current.process) + '" oninput="filterProcessChips(this.value)">';
         renderProcessChips('');
@@ -1492,11 +1493,34 @@
 
     function filterWorkerChips(val) { renderWorkerChips(val); }
 
-    // ===== 案A：品番・製品グループ自動生成 ＋ 段階的AND絞り込み =====
+    // ===== 案A v2.6：3階層ツリー（第1：品番 → 第2：工程 → 第3：現品票あり/なし） =====
     let PROC_GROUPS = {};
     let PROC_GROUP_ORDER = [];
     let procGroupFilter = '';
+    let procWorkFilter = '';
     let procTextFilters = [];
+    let displayedChoiceItems = [];
+
+    function escapeRegExp(s) {
+      return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function parseProcessHierarchy(procName, groupKey) {
+      let s = String(procName || '').normalize('NFKC').trim();
+      let detail = '';
+      const dm = s.match(/[（(]\s*(現品票あり|現品票なし)\s*[）)]/);
+      if (dm) {
+        detail = dm[1];
+        s = s.replace(dm[0], '').trim();
+      }
+      if (groupKey && groupKey !== 'その他' && groupKey !== '出荷準備' && groupKey !== 'カバー') {
+        const re = new RegExp('^' + escapeRegExp(groupKey) + 'ー?[A-Za-z0-9]*[\\s　]*', 'i');
+        const stripped = s.replace(re, '').trim();
+        if (stripped) s = stripped;
+      }
+      s = s.replace(/^[（(]([^）)]+)[）)]$/, '$1').trim();
+      return { work: s || procName, detail: detail };
+    }
 
     function buildAutoProcessGroups(processes) {
       const rawKeys = (processes || []).map(function (p) {
@@ -1547,6 +1571,21 @@
       return { groups: groups, order: order };
     }
 
+    function buildWorkBucketsForGroup(gKey) {
+      const list = PROC_GROUPS[gKey] || [];
+      const buckets = {};
+      const workOrder = [];
+      list.forEach(function (p) {
+        const h = parseProcessHierarchy(p.name, gKey);
+        if (!buckets[h.work]) {
+          buckets[h.work] = [];
+          workOrder.push(h.work);
+        }
+        buckets[h.work].push({ proc: p, detail: h.detail || p.name });
+      });
+      return { buckets: buckets, workOrder: workOrder };
+    }
+
     function expandSpokenFilterTerm(term, pool) {
       const raw = String(term || '').trim();
       const norm = normalizeForProcess(raw);
@@ -1563,7 +1602,6 @@
       const target = normalizeForProcess(proc.name);
       const code = normalizeForProcess(proc.code);
       if (target.indexOf(normTerm) >= 0 || (code && code.indexOf(normTerm) >= 0)) return true;
-      // スペース区切りの複数語ならすべて含む(AND)
       const toks = normTerm.split(/[\s　]+/).filter(Boolean);
       if (toks.length > 1) {
         return toks.every(function (t) { return target.indexOf(t) >= 0; });
@@ -1575,6 +1613,12 @@
       let pool = procGroupFilter && PROC_GROUPS[procGroupFilter]
         ? PROC_GROUPS[procGroupFilter].slice()
         : (INIT_DATA ? INIT_DATA.processes.slice() : []);
+      if (procGroupFilter && procWorkFilter) {
+        const wb = buildWorkBucketsForGroup(procGroupFilter);
+        if (wb.buckets[procWorkFilter]) {
+          pool = wb.buckets[procWorkFilter].map(function (x) { return x.proc; });
+        }
+      }
       procTextFilters.forEach(function (f) {
         pool = pool.filter(function (p) { return matchesProcessTerm(p, f.norm); });
       });
@@ -1595,6 +1639,7 @@
 
     function resetProcessFilters() {
       procGroupFilter = '';
+      procWorkFilter = '';
       procTextFilters = [];
       const el = document.getElementById('mainInput');
       if (el) el.value = '';
@@ -1603,36 +1648,40 @@
 
     function selectProcessGroup(gKey) {
       procGroupFilter = gKey;
+      procWorkFilter = '';
       procTextFilters = [];
       const el = document.getElementById('mainInput');
       if (el) el.value = '';
-      const pool = getCurrentFilteredProcesses();
-      if (pool.length === 1) {
-        commitProcessSelection(pool[0], gKey);
+      const wb = buildWorkBucketsForGroup(gKey);
+      if (wb.workOrder.length === 1) {
+        selectProcessWork(wb.workOrder[0]);
         return;
       }
       renderProcessChips('');
       const box = document.getElementById('transcriptBox');
       if (box) {
         box.classList.add('visible');
-        box.textContent = '「' + gKey + '」で絞り込み中（残り ' + pool.length + '件）。番号（1番〜' + pool.length + '番）か続きの工程名を言ってください。';
+        box.textContent = '品番「' + gKey + '」を選択 → 工程を番号（1番〜' + wb.workOrder.length + '番）または工程名で選んでください。';
       }
       scheduleMicRestart(220);
     }
 
-    function addProcessRefineTerm(label) {
-      const poolBefore = getCurrentFilteredProcesses();
-      const exp = expandSpokenFilterTerm(label, poolBefore);
-      const nextPool = poolBefore.filter(function (p) { return matchesProcessTerm(p, exp.norm); });
-      if (nextPool.length === 1) {
-        commitProcessSelection(nextPool[0], label);
+    function selectProcessWork(workKey) {
+      procWorkFilter = workKey;
+      procTextFilters = [];
+      const wb = buildWorkBucketsForGroup(procGroupFilter);
+      const items = wb.buckets[workKey] || [];
+      if (items.length === 1) {
+        commitProcessSelection(items[0].proc, procGroupFilter + ' ' + workKey);
         return;
       }
-      if (nextPool.length >= 2) {
-        procTextFilters.push(exp);
-        renderProcessChips('');
-        scheduleMicRestart(220);
+      renderProcessChips('');
+      const box = document.getElementById('transcriptBox');
+      if (box) {
+        box.classList.add('visible');
+        box.textContent = '「' + procGroupFilter + ' / ' + workKey + '」→ 詳細（現品票なし・あり等）を番号または声で選んでください。';
       }
+      scheduleMicRestart(220);
     }
 
     function commitProcessSelection(proc, spokenLabel) {
@@ -1685,16 +1734,16 @@
       const chipsArea = document.getElementById('chipsArea');
       chipsArea.innerHTML = '';
       displayedProcessList = [];
+      displayedChoiceItems = [];
       const q = (query || '').trim();
-      const hasActiveFilter = !!(procGroupFilter || procTextFilters.length > 0);
+      const hasActiveFilter = !!(procGroupFilter || procWorkFilter || procTextFilters.length > 0);
 
-      // 絞り込み中バーの表示
       if (hasActiveFilter) {
         const bar = document.createElement('div');
         bar.className = 'filter-bar';
         bar.style.width = '100%';
         const lbl = document.createElement('span');
-        lbl.textContent = '絞り込み中：';
+        lbl.textContent = '選択中：';
         lbl.style.fontWeight = '700';
         bar.appendChild(lbl);
 
@@ -1702,8 +1751,17 @@
           const tag = document.createElement('button');
           tag.type = 'button';
           tag.className = 'filter-tag';
-          tag.textContent = '品番: ' + procGroupFilter + ' ×';
-          tag.onclick = function () { procGroupFilter = ''; renderProcessChips(''); };
+          tag.textContent = '① 品番: ' + procGroupFilter + ' ×';
+          tag.onclick = function () { procGroupFilter = ''; procWorkFilter = ''; procTextFilters = []; renderProcessChips(''); };
+          bar.appendChild(tag);
+        }
+        if (procWorkFilter) {
+          const tag = document.createElement('button');
+          tag.type = 'button';
+          tag.className = 'filter-tag';
+          tag.style.background = '#065f46';
+          tag.textContent = '② 工程: ' + procWorkFilter + ' ×';
+          tag.onclick = function () { procWorkFilter = ''; procTextFilters = []; renderProcessChips(''); };
           bar.appendChild(tag);
         }
         procTextFilters.forEach(function (f, i) {
@@ -1718,13 +1776,12 @@
         const rst = document.createElement('button');
         rst.type = 'button';
         rst.className = 'filter-reset-btn';
-        rst.textContent = '🔄 絞り込み解除';
+        rst.textContent = '🔄 最初に戻す';
         rst.onclick = resetProcessFilters;
         bar.appendChild(rst);
         chipsArea.appendChild(bar);
       }
 
-      // 1. テキスト欄に手入力検索がある場合は絞り込みプール内から検索
       if (q) {
         const pool = getCurrentFilteredProcesses();
         const normQ = normalizeForProcess(q);
@@ -1732,43 +1789,82 @@
         const list = hits.length ? hits : rankProcesses(q).slice(0, 15).map(function (x) { return x.proc; });
         list.forEach(function (proc) {
           displayedProcessList.push(proc);
-          const num = displayedProcessList.length;
+          displayedChoiceItems.push({ kind: 'proc', label: proc.name, proc: proc });
+          const num = displayedChoiceItems.length;
           const label = num + '. ' + proc.name + (proc.hourlyTarget ? ('（目標' + proc.hourlyTarget + '/h）') : '');
           addChip(chipsArea, label, function () { commitProcessSelection(proc, ''); }, current.process === proc.name);
         });
         return;
       }
 
-      // 2. 絞り込み中（グループ選択済み or 声で段階絞り込み中）
-      if (hasActiveFilter) {
-        const pool = getCurrentFilteredProcesses();
-        // クイック追加絞り込みボタン（現品票あり/なし等が残っている場合）
-        const hasAri = pool.some(function (p) { return p.name.indexOf('現品票あり') >= 0; });
-        const hasNashi = pool.some(function (p) { return p.name.indexOf('現品票なし') >= 0; });
-        if (pool.length >= 2 && hasAri && hasNashi) {
-          const rTitle = document.createElement('div');
-          rTitle.className = 'proc-section-title';
-          rTitle.style.color = '#065f46';
-          rTitle.textContent = 'さらに絞り込む（声で「あり」「なし」でもOK）：';
-          chipsArea.appendChild(rTitle);
-          ['現品票あり', '現品票なし'].forEach(function (t) {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'chip-refine';
-            b.textContent = '＋ ' + t;
-            b.onclick = function () { addProcessRefineTerm(t); };
-            chipsArea.appendChild(b);
-          });
-        }
+      if (procGroupFilter && procWorkFilter) {
+        const wb = buildWorkBucketsForGroup(procGroupFilter);
+        const items = wb.buckets[procWorkFilter] || [];
+        const t = document.createElement('div');
+        t.className = 'proc-section-title';
+        t.style.color = '#065f46';
+        t.textContent = '③ 詳細を選択（声で「あり」「なし」または番号でもOK）：';
+        chipsArea.appendChild(t);
 
+        items.forEach(function (item) {
+          displayedProcessList.push(item.proc);
+          displayedChoiceItems.push({ kind: 'proc', label: item.detail, proc: item.proc });
+          const num = displayedChoiceItems.length;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip-top';
+          btn.style.borderColor = '#10b981';
+          btn.style.color = '#065f46';
+          btn.textContent = num + '. ' + item.detail + (item.proc.hourlyTarget ? ('（目標' + item.proc.hourlyTarget + '/h）') : '');
+          btn.onclick = function () { commitProcessSelection(item.proc, item.detail); };
+          chipsArea.appendChild(btn);
+        });
+        return;
+      }
+
+      if (procGroupFilter && !procWorkFilter && procTextFilters.length === 0) {
+        const wb = buildWorkBucketsForGroup(procGroupFilter);
+        const t = document.createElement('div');
+        t.className = 'proc-section-title';
+        t.textContent = '② 「' + procGroupFilter + '」の工程を選択（番号または工程名を声で言うかタップ）：';
+        chipsArea.appendChild(t);
+
+        wb.workOrder.forEach(function (workKey) {
+          const items = wb.buckets[workKey];
+          const isBranch = items.length > 1;
+          displayedChoiceItems.push(
+            isBranch
+              ? { kind: 'work', label: workKey, workKey: workKey }
+              : { kind: 'proc', label: workKey, proc: items[0].proc }
+          );
+          if (!isBranch) displayedProcessList.push(items[0].proc);
+          const num = displayedChoiceItems.length;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip-top';
+          const suffix = isBranch
+            ? ('（' + items.map(function (x) { return x.detail; }).join(' / ') + '）▶')
+            : (items[0].proc.hourlyTarget ? ('（目標' + items[0].proc.hourlyTarget + '/h）') : '');
+          btn.textContent = num + '. ' + workKey + suffix;
+          btn.onclick = function () {
+            if (isBranch) selectProcessWork(workKey);
+            else commitProcessSelection(items[0].proc, workKey);
+          };
+          chipsArea.appendChild(btn);
+        });
+        return;
+      }
+
+      if (procTextFilters.length > 0) {
+        const pool = getCurrentFilteredProcesses();
         const cTitle = document.createElement('div');
         cTitle.className = 'proc-section-title';
         cTitle.textContent = '▼ 候補一覧（' + pool.length + '件：番号を声で言うかタップで即確定）';
         chipsArea.appendChild(cTitle);
-
         pool.forEach(function (proc) {
           displayedProcessList.push(proc);
-          const num = displayedProcessList.length;
+          displayedChoiceItems.push({ kind: 'proc', label: proc.name, proc: proc });
+          const num = displayedChoiceItems.length;
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'chip-top' + (current.process === proc.name ? ' selected' : '');
@@ -1779,7 +1875,6 @@
         return;
       }
 
-      // 3. 初期表示：上段＝よく使う工程TOP8（1番〜8番）、下段＝品番・製品グループボタン
       const topNames = getTopProcessesForCurrentWorker();
       if (topNames.length > 0) {
         const title1 = document.createElement('div');
@@ -1791,7 +1886,8 @@
           const proc = INIT_DATA.processes.find(function (p) { return p.name === name; });
           if (!proc) return;
           displayedProcessList.push(proc);
-          const num = displayedProcessList.length;
+          displayedChoiceItems.push({ kind: 'proc', label: proc.name, proc: proc });
+          const num = displayedChoiceItems.length;
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'chip-top' + (current.process === proc.name ? ' selected' : '');
@@ -1805,32 +1901,32 @@
       title2.className = 'proc-section-title';
       title2.style.marginTop = '12px';
       title2.style.color = '#92400e';
-      title2.textContent = '▼ 品番・製品グループから選ぶ（タップまたは声で品番を言って絞り込み）';
+      title2.textContent = '① 品番・製品グループから選ぶ（タップまたは声で品番を言って絞り込み）';
       chipsArea.appendChild(title2);
 
       PROC_GROUP_ORDER.forEach(function (gKey) {
-        const count = (PROC_GROUPS[gKey] || []).length;
+        const wb = buildWorkBucketsForGroup(gKey);
         const gBtn = document.createElement('button');
         gBtn.type = 'button';
         gBtn.className = 'chip-group';
-        gBtn.textContent = gKey + '（' + count + '）';
+        gBtn.textContent = gKey + '（' + wb.workOrder.length + '工程）';
         gBtn.onclick = function () { selectProcessGroup(gKey); };
         chipsArea.appendChild(gBtn);
       });
     }
 
-    function matchProcessByNumber(spoken) {
+    function matchChoiceByNumber(spoken) {
       const q = normalizeText(spoken).replace(/(です|お願い|おねがい)$/, '');
-      if (!q || !displayedProcessList.length) return null;
-      const m = q.match(/^(\d{1,2})(番|ばん|番目|ばんめ)?$/);
+      if (!q || !displayedChoiceItems.length) return null;
+      const qNoSuffix = q.replace(/(番目|ばんめ|番|ばん|号|ごう|個|こ)$/, '');
+      const m = qNoSuffix.match(/^(\d{1,2})$/);
       if (m) {
         const idx = Number(m[1]) - 1;
-        if (idx >= 0 && idx < displayedProcessList.length) return displayedProcessList[idx];
+        if (idx >= 0 && idx < displayedChoiceItems.length) return displayedChoiceItems[idx];
       }
-      const cleaned = q.replace(/(番|ばん|番目|ばんめ)$/, '');
-      const kNum = parseNumberFromSpeech(cleaned);
-      if (kNum !== null && kNum >= 1 && kNum <= displayedProcessList.length && (/(番|ばん|番目|ばんめ)$/.test(q) || q.length <= 3)) {
-        return displayedProcessList[kNum - 1];
+      const kNum = parseNumberFromSpeech(qNoSuffix);
+      if (kNum !== null && kNum >= 1 && kNum <= displayedChoiceItems.length && (/(番目|ばんめ|番|ばん|号|ごう)$/.test(q) || qNoSuffix.length <= 3)) {
+        return displayedChoiceItems[kNum - 1];
       }
       return null;
     }
@@ -1910,38 +2006,70 @@
       }
 
       if (step.type === 'process') {
-        // 0. リセットコマンド
         if (/^(りせっと|リセット|くりあ|クリア|ぜんぶ|全部|かいじょ|解除|はじめから)$/.test(norm)) {
           resetProcessFilters();
-          document.getElementById('transcriptBox').textContent = '絞り込みをリセットしました。品番または番号を言ってください。';
+          document.getElementById('transcriptBox').textContent = '絞り込みを最初に戻しました。品番または番号を言ってください。';
           scheduleMicRestart(220);
           return;
         }
 
-        // 1. まず番号指定（「1番」「3」「五番」等）→ 該当すれば即確定！
-        const byNum = matchProcessByNumber(text);
+        const byNum = matchChoiceByNumber(text);
         if (byNum) {
-          commitProcessSelection(byNum, text);
+          if (byNum.kind === 'work') {
+            selectProcessWork(byNum.workKey);
+          } else if (byNum.kind === 'proc') {
+            commitProcessSelection(byNum.proc, text);
+          }
           return;
         }
 
-        // 2. 現在の絞り込みプール内で段階的AND検索（前の条件は絶対に消さない！）
-        const hasActiveFilter = !!(procGroupFilter || procTextFilters.length > 0);
-        const currentPool = getCurrentFilteredProcesses();
-
-        // 未絞り込み時にグループ名と一致した場合（例：「オービー」「カバー」「出荷準備」）
-        if (!hasActiveFilter) {
-          const gHit = matchGroupBySpeech(text);
-          if (gHit) {
-            selectProcessGroup(gHit);
+        if (procGroupFilter && procWorkFilter) {
+          const pool = getCurrentFilteredProcesses();
+          const exp = expandSpokenFilterTerm(text, pool);
+          const hits = pool.filter(function (p) { return matchesProcessTerm(p, exp.norm); });
+          if (hits.length === 1) {
+            commitProcessSelection(hits[0], text);
             return;
           }
+          document.getElementById('transcriptBox').textContent =
+            '「' + text + '」に一致しませんでした。「あり」「なし」または番号（1番〜' + pool.length + '番）で選んでください。';
+          scheduleMicRestart(250);
+          return;
         }
 
-        // 現在のプール内で絞り込み判定（あり/なし・外観・リーク・品番など）
+        if (procGroupFilter && !procWorkFilter && procTextFilters.length === 0) {
+          const wb = buildWorkBucketsForGroup(procGroupFilter);
+          const qProc = normalizeForProcess(text);
+          const matchedWorks = wb.workOrder.filter(function (wk) {
+            const wn = normalizeForProcess(wk);
+            return wn.indexOf(qProc) >= 0 || qProc.indexOf(wn) >= 0;
+          });
+          if (matchedWorks.length === 1) {
+            selectProcessWork(matchedWorks[0]);
+            return;
+          }
+          const pool = getCurrentFilteredProcesses();
+          const exp = expandSpokenFilterTerm(text, pool);
+          const directHits = pool.filter(function (p) { return matchesProcessTerm(p, exp.norm); });
+          if (directHits.length === 1) {
+            commitProcessSelection(directHits[0], text);
+            return;
+          }
+          document.getElementById('transcriptBox').textContent =
+            '「' + procGroupFilter + '」の中に「' + text + '」に一致する工程が見つかりませんでした。番号（1番〜' + wb.workOrder.length + '番）または工程名でお話しください。';
+          scheduleMicRestart(250);
+          return;
+        }
+
+        const gHit = matchGroupBySpeech(text);
+        if (gHit) {
+          selectProcessGroup(gHit);
+          return;
+        }
+
+        const currentPool = getCurrentFilteredProcesses();
         const exp = expandSpokenFilterTerm(text, currentPool);
         const narrowHits = currentPool.filter(function (p) { return matchesProcessTerm(p, exp.norm); });
-
         if (narrowHits.length === 1) {
           commitProcessSelection(narrowHits[0], text);
           return;
@@ -1951,50 +2079,13 @@
           document.getElementById('mainInput').value = '';
           renderProcessChips('');
           document.getElementById('transcriptBox').textContent =
-            '「' + exp.label + '」で絞り込み（残り ' + narrowHits.length + '件）。続きの言葉（例：「外観」「あり」「なし」）か番号（1番〜' + narrowHits.length + '番）で選んでください。';
-          scheduleMicRestart(250);
-          return;
-        }
-
-        // 3. 絞り込み中に0件だった場合：別製品へ飛ばさず、今の絞り込みを維持したまま聞き直す！
-        if (hasActiveFilter) {
-          document.getElementById('transcriptBox').textContent =
-            '今の候補の中に「' + text + '」に一致するものがありませんでした。番号（1番〜' + currentPool.length + '番）で言うか、「リセット」で最初に戻せます。';
-          scheduleMicRestart(250);
-          return;
-        }
-
-        // 4. 初回発話で厳密部分一致0件のときはファジー上位3件に絞って提示（自動遷移しない）
-        const ranked = rankProcesses(text).filter(function (x) { return x.score >= 2.5; });
-        if (ranked.length === 1) {
-          commitProcessSelection(ranked[0].proc, text);
-          return;
-        }
-        if (ranked.length >= 2) {
-          const topSlice = ranked.slice(0, 6).map(function (x) { return x.proc; });
-          const chipsArea = document.getElementById('chipsArea');
-          chipsArea.innerHTML = '';
-          displayedProcessList = topSlice;
-          const title = document.createElement('div');
-          title.className = 'proc-section-title';
-          title.textContent = '▼ 「' + text + '」に近い候補（番号を言うかタップ、やり直すなら「リセット」）';
-          chipsArea.appendChild(title);
-          topSlice.forEach(function (proc, idx) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'chip-top';
-            btn.textContent = (idx + 1) + '. ' + proc.name + (proc.hourlyTarget ? ('（目標' + proc.hourlyTarget + '/h）') : '');
-            btn.onclick = function () { commitProcessSelection(proc, ''); };
-            chipsArea.appendChild(btn);
-          });
-          document.getElementById('transcriptBox').textContent =
-            '聞き取り：「' + text + '」→ 近い候補が' + topSlice.length + '件あります。番号（1番〜' + topSlice.length + '番）を言うかタップしてください。';
+            '「' + exp.label + '」で絞り込み（残り ' + narrowHits.length + '件）。番号（1番〜' + narrowHits.length + '番）か続きの言葉で選んでください。';
           scheduleMicRestart(250);
           return;
         }
 
         document.getElementById('transcriptBox').textContent =
-          '聞き取り：「' + text + '」に一致する工程が見つかりませんでした。下の品番グループをタップするか、番号（1番〜8番）でお話しください。';
+          '聞き取り：「' + text + '」に一致する品番・工程が見つかりませんでした。下の品番グループをタップするか、番号でお話しください。';
         scheduleMicRestart(250);
         return;
       }
