@@ -699,7 +699,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v2.9</span>
+      <span class="badge" id="verBadge">v2.10</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1781,8 +1781,17 @@
       const norm = normalizeForProcess(raw);
       const hasGenpinhyo = (pool || []).some(function (p) { return p.name.indexOf('現品票') >= 0; });
       if (hasGenpinhyo) {
-        if (/^(あり|有り|有|現品票あり|げんぴんひょうあり)$/.test(norm)) return { label: '現品票あり', norm: normalizeForProcess('現品票あり') };
-        if (/^(なし|無し|無|ない|現品票なし|げんぴんひょうなし)$/.test(norm)) return { label: '現品票なし', norm: normalizeForProcess('現品票なし') };
+        // 音声誤変換（蟻→あり、梨→なし、原品表/現品表→現品票、はい/いいえ、あります/ありません等）をすべて吸収！
+        const isNashi =
+          /^(なし|ナシ|無し|無|梨|なしです|ない|ないです|ありません|いいえ|げんぴんひょうなし|現品票なし|原品表なし|現品表なし|原品票なし)$/.test(norm) ||
+          /(なし|ナシ|無し|梨|ない|ありません)$/.test(norm);
+        const isAri =
+          !isNashi && (
+            /^(あり|アリ|有り|有|蟻|ありです|あります|ある|はい|げんぴんひょうあり|現品票あり|原品表あり|現品表あり|原品票あり)$/.test(norm) ||
+            /(あり|アリ|有り|蟻|あります|ある)$/.test(norm)
+          );
+        if (isNashi) return { label: '現品票なし', norm: normalizeForProcess('現品票なし') };
+        if (isAri) return { label: '現品票あり', norm: normalizeForProcess('現品票あり') };
       }
       return { label: raw, norm: norm };
     }
@@ -1925,8 +1934,16 @@
       const sEl = document.getElementById('questionSub');
       if (!qEl || !sEl) return;
       if (procGroupFilter && procWorkFilter) {
-        qEl.textContent = '「' + procGroupFilter + ' / ' + procWorkFilter + '」の詳細は？';
-        sEl.textContent = '③ 詳細（現品票なし・あり等）を声で「あり」「なし」、または番号で選んでください。';
+        const wb = buildWorkBucketsForGroup(procGroupFilter);
+        const items = (wb.buckets && wb.buckets[procWorkFilter]) || [];
+        const isGenpin = items.some(function (x) { return x.detail.indexOf('現品票') >= 0; });
+        if (isGenpin) {
+          qEl.textContent = '「' + procGroupFilter + ' / ' + procWorkFilter + '」現品票はありますか？';
+          sEl.textContent = '③ 声で「あり」「なし」（または「はい」「いいえ」「1番」「2番」）で選んでください。';
+        } else {
+          qEl.textContent = '「' + procGroupFilter + ' / ' + procWorkFilter + '」の詳細は？';
+          sEl.textContent = '③ 詳細を声または番号で選んでください。';
+        }
       } else if (procGroupFilter) {
         qEl.textContent = '「' + procGroupFilter + '」のどの作業をしましたか？';
         sEl.textContent = '② 作業内容を番号または声で言うか、下のボタンから選んでください。';
@@ -2025,7 +2042,8 @@
           btn.className = 'chip-top';
           btn.style.borderColor = '#10b981';
           btn.style.color = '#065f46';
-          btn.textContent = num + '. ' + item.detail + (item.proc.hourlyTarget ? ('（目標' + item.proc.hourlyTarget + '/h）') : '');
+          const shortLabel = item.detail === '現品票あり' ? 'あり（現品票あり）' : (item.detail === '現品票なし' ? 'なし（現品票なし）' : item.detail);
+          btn.textContent = num + '. ' + shortLabel + (item.proc.hourlyTarget ? ('（目標' + item.proc.hourlyTarget + '/h）') : '');
           btn.onclick = function () { commitProcessSelection(item.proc, item.detail); };
           chipsArea.appendChild(btn);
         });
