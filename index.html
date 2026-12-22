@@ -985,7 +985,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.0</span>
+      <span class="badge" id="verBadge">v3.1</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1989,7 +1989,7 @@
         detail = dm[1];
         s = s.replace(dm[0], '').trim();
       }
-      if (groupKey && groupKey !== 'その他' && groupKey !== '出荷準備' && groupKey !== 'カバー') {
+      if (groupKey && groupKey !== 'その他' && groupKey !== '出荷準備') {
         const re = new RegExp('^' + escapeRegExp(groupKey) + 'ー?[A-Za-z0-9]*[\\s　]*', 'i');
         const stripped = s.replace(re, '').trim();
         if (stripped) s = stripped;
@@ -2002,7 +2002,9 @@
       const rawKeys = (processes || []).map(function (p) {
         const nfkc = String(p.name || '').normalize('NFKC').trim();
         if (/出荷準備/.test(nfkc)) return '出荷準備';
-        if (/カバー/.test(nfkc)) return 'カバー';
+        const numCover = nfkc.match(/^(\d+カバー)/);
+        if (numCover) return numCover[1];
+        if (/^カバー/.test(nfkc)) return 'カバー';
         const firstTok = nfkc.split(/[\s　(（・]/)[0] || '';
         const km = firstTok.match(/^([ァ-ヴー]{4,})/);
         if (km) return km[1].replace(/ー$/, '');
@@ -2045,6 +2047,22 @@
       });
       if (groups['その他']) order.push('その他');
       return { groups: groups, order: order };
+    }
+
+    function getOrderedProductGroupsForCurrentWorker() {
+      const topProcNames = getTopProcessesForCurrentWorker();
+      const favGroups = [];
+      topProcNames.forEach(function (pname) {
+        for (let i = 0; i < PROC_GROUP_ORDER.length; i++) {
+          const g = PROC_GROUP_ORDER[i];
+          if ((PROC_GROUPS[g] || []).some(function (p) { return p.name === pname; })) {
+            if (favGroups.indexOf(g) === -1) favGroups.push(g);
+            break;
+          }
+        }
+      });
+      const rest = PROC_GROUP_ORDER.filter(function (g) { return favGroups.indexOf(g) === -1; });
+      return { favGroups: favGroups, ordered: favGroups.concat(rest) };
     }
 
     function buildWorkBucketsForGroup(gKey) {
@@ -2238,7 +2256,7 @@
         sEl.textContent = '番号を声で言うか、続きの言葉・タップで選んでください（やり直すなら「リセット」）。';
       } else {
         qEl.textContent = 'どの製品（品番）を作業しましたか？';
-        sEl.textContent = '① よく使う工程の番号（1番〜8番）、または下の製品・品番を選んでください。';
+        sEl.textContent = '① 製品名または番号（1番〜）を声で言うか、下のボタンから選んでください。';
       }
     }
 
@@ -2329,7 +2347,7 @@
           btn.style.borderColor = '#10b981';
           btn.style.color = '#065f46';
           const shortLabel = item.detail === '現品票あり' ? 'あり（現品票あり）' : (item.detail === '現品票なし' ? 'なし（現品票なし）' : item.detail);
-          btn.textContent = num + '. ' + shortLabel + (item.proc.hourlyTarget ? ('（目標' + item.proc.hourlyTarget + '/h）') : '');
+          btn.textContent = num + '. ' + shortLabel;
           btn.onclick = function () { commitProcessSelection(item.proc, item.detail); };
           chipsArea.appendChild(btn);
         });
@@ -2356,9 +2374,7 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'chip-top';
-          const suffix = isBranch
-            ? ('（' + items.map(function (x) { return x.detail; }).join(' / ') + '）▶')
-            : (items[0].proc.hourlyTarget ? ('（目標' + items[0].proc.hourlyTarget + '/h）') : '');
+          const suffix = isBranch ? ' ▶' : '';
           btn.textContent = num + '. ' + workKey + suffix;
           btn.onclick = function () {
             if (isBranch) selectProcessWork(workKey);
@@ -2389,44 +2405,48 @@
         return;
       }
 
-      const topNames = getTopProcessesForCurrentWorker();
-      if (topNames.length > 0) {
+      // E. 第1階層（製品名のみスッキリ表示・よく使う製品を先頭に番号付き配置）
+      const grpInfo = getOrderedProductGroupsForCurrentWorker();
+      const favSet = {};
+      grpInfo.favGroups.forEach(function (g) { favSet[g] = true; });
+
+      if (grpInfo.favGroups.length > 0) {
         const title1 = document.createElement('div');
         title1.className = 'proc-section-title';
-        title1.textContent = '★ ' + (current.worker || 'あなた') + ' がよく使う工程（番号を声で言うかタップで即確定）';
+        title1.textContent = '★ ' + (current.worker || 'あなた') + ' がよく使う製品（番号を声で言うかタップ）';
         chipsArea.appendChild(title1);
 
-        topNames.forEach(function (name) {
-          const proc = INIT_DATA.processes.find(function (p) { return p.name === name; });
-          if (!proc) return;
-          displayedProcessList.push(proc);
-          displayedChoiceItems.push({ kind: 'proc', label: proc.name, proc: proc });
+        grpInfo.favGroups.forEach(function (gKey) {
+          displayedChoiceItems.push({ kind: 'group', label: gKey, groupKey: gKey });
           const num = displayedChoiceItems.length;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'chip-top' + (current.process === proc.name ? ' selected' : '');
-          btn.textContent = num + '. ' + proc.name + (proc.hourlyTarget ? ('（目標' + proc.hourlyTarget + '/h）') : '');
-          btn.onclick = function () { commitProcessSelection(proc, ''); };
-          chipsArea.appendChild(btn);
+          const gBtn = document.createElement('button');
+          gBtn.type = 'button';
+          gBtn.className = 'chip-top';
+          gBtn.textContent = num + '. ' + gKey;
+          gBtn.onclick = function () { selectProcessGroup(gKey); };
+          chipsArea.appendChild(gBtn);
         });
       }
 
-      const title2 = document.createElement('div');
-      title2.className = 'proc-section-title';
-      title2.style.marginTop = '12px';
-      title2.style.color = '#1d4ed8';
-      title2.textContent = '① 品番・製品グループから選ぶ（タップまたは声で品番を言って絞り込み）';
-      chipsArea.appendChild(title2);
+      const otherGroups = grpInfo.ordered.filter(function (g) { return !favSet[g]; });
+      if (otherGroups.length > 0) {
+        const title2 = document.createElement('div');
+        title2.className = 'proc-section-title';
+        title2.style.marginTop = grpInfo.favGroups.length > 0 ? '12px' : '4px';
+        title2.textContent = grpInfo.favGroups.length > 0 ? '▼ その他の製品' : '▼ 製品一覧（番号を声で言うかタップ）';
+        chipsArea.appendChild(title2);
 
-      PROC_GROUP_ORDER.forEach(function (gKey) {
-        const wb = buildWorkBucketsForGroup(gKey);
-        const gBtn = document.createElement('button');
-        gBtn.type = 'button';
-        gBtn.className = 'chip-group';
-        gBtn.textContent = gKey + '（' + wb.workOrder.length + '工程）';
-        gBtn.onclick = function () { selectProcessGroup(gKey); };
-        chipsArea.appendChild(gBtn);
-      });
+        otherGroups.forEach(function (gKey) {
+          displayedChoiceItems.push({ kind: 'group', label: gKey, groupKey: gKey });
+          const num = displayedChoiceItems.length;
+          const gBtn = document.createElement('button');
+          gBtn.type = 'button';
+          gBtn.className = 'chip-group';
+          gBtn.textContent = num + '. ' + gKey;
+          gBtn.onclick = function () { selectProcessGroup(gKey); };
+          chipsArea.appendChild(gBtn);
+        });
+      }
     }
 
     function matchChoiceByNumber(spoken) {
@@ -2529,7 +2549,9 @@
 
         const byNum = matchChoiceByNumber(text);
         if (byNum) {
-          if (byNum.kind === 'work') {
+          if (byNum.kind === 'group') {
+            selectProcessGroup(byNum.groupKey);
+          } else if (byNum.kind === 'work') {
             selectProcessWork(byNum.workKey);
           } else if (byNum.kind === 'proc') {
             commitProcessSelection(byNum.proc, text);
