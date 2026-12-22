@@ -1050,13 +1050,150 @@
         font-size: 0.94rem !important;
       }
     }
+    /* ===== v3.6 音声入力ガイド強調 ＆ 特大・超明快な音声認識ステータスボタン ===== */
+    .question-sub {
+      display: inline-block !important;
+      margin: 4px auto 0 !important;
+      padding: 7px 18px !important;
+      background: #ffffff !important;
+      color: #1d4ed8 !important;
+      border: 1.5px solid #93c5fd !important;
+      border-radius: 999px !important;
+      font-size: 1.04rem !important;
+      font-weight: 700 !important;
+      line-height: 1.45 !important;
+      text-align: center !important;
+      max-width: 100%;
+    }
+    .question-sub:empty {
+      display: none !important;
+    }
+    .mic-area {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: center !important;
+      align-items: center !important;
+      gap: 10px !important;
+      margin: 14px 0 18px !important;
+      width: 100% !important;
+      text-align: center !important;
+    }
+    .mic-btn {
+      width: 100% !important;
+      max-width: 820px !important;
+      min-width: 0 !important;
+      height: auto !important;
+      min-height: 92px !important;
+      padding: 16px 26px !important;
+      border-radius: 18px !important;
+      border: 3px solid #2563eb !important;
+      background: #eff6ff !important;
+      color: #1e3a8a !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: center !important;
+      gap: 5px !important;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14) !important;
+      transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+      cursor: pointer;
+    }
+    .mic-btn:hover {
+      background: #dbeafe !important;
+      border-color: #1d4ed8 !important;
+      transform: translateY(-1px);
+    }
+    .mic-btn.listening {
+      background: #dc2626 !important;
+      border: 3px solid #991b1b !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55), 0 8px 24px rgba(220, 38, 38, 0.34) !important;
+      animation: micPulseStrong 1.25s infinite !important;
+    }
+    .mic-btn.listening:hover {
+      background: #b91c1c !important;
+      border-color: #7f1d1d !important;
+    }
+    .mic-btn-main {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 1.7rem;
+      font-weight: 900;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+    .mic-btn-sub {
+      font-size: 0.98rem;
+      font-weight: 700;
+      opacity: 0.92;
+      line-height: 1.35;
+    }
+    .rec-dot {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fef08a;
+      box-shadow: 0 0 0 4px rgba(254, 240, 138, 0.35);
+      animation: recBlink 0.9s infinite ease-in-out;
+      flex-shrink: 0;
+    }
+    @keyframes micPulseStrong {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55), 0 8px 24px rgba(220, 38, 38, 0.34); }
+      70% { box-shadow: 0 0 0 16px rgba(220, 38, 38, 0), 0 8px 24px rgba(220, 38, 38, 0.34); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0), 0 8px 24px rgba(220, 38, 38, 0.34); }
+    }
+    @keyframes recBlink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.82); }
+    }
+    .mic-status {
+      font-size: 0.96rem !important;
+      font-weight: 700 !important;
+      color: #475569 !important;
+      text-align: center !important;
+    }
+    .mic-status.is-listening {
+      color: #dc2626 !important;
+    }
+    .transcript-box {
+      width: 100% !important;
+      max-width: 820px !important;
+      text-align: center !important;
+    }
+    @media (max-width: 640px) {
+      .question-sub {
+        border-radius: 12px !important;
+        padding: 7px 12px !important;
+        font-size: 0.9rem !important;
+      }
+      .mic-btn {
+        min-height: 82px !important;
+        padding: 14px 16px !important;
+        border-radius: 16px !important;
+      }
+      .mic-btn-main {
+        font-size: 1.24rem !important;
+        gap: 7px;
+      }
+      .mic-btn-sub {
+        font-size: 0.86rem !important;
+      }
+      .rec-dot {
+        width: 14px;
+        height: 14px;
+      }
+    }
   </style>
 </head>
 <body>
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.5</span>
+      <span class="badge" id="verBadge">v3.6</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1118,8 +1255,11 @@
       </div>
 
       <div class="mic-area">
-        <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="クリックして声で回答">🎤 声で答える</button>
-        <div class="mic-status" id="micStatus">マイクボタンを押して話してください</div>
+        <button class="mic-btn" id="micBtn" onclick="toggleMic()" aria-pressed="false" title="クリックして音声認識を開始・停止">
+          <span class="mic-btn-main">🎤 音声認識するにはこのボタンを押してください</span>
+          <span class="mic-btn-sub">【停止中】ボタンを押すと音声認識がはじまります</span>
+        </button>
+        <div class="mic-status" id="micStatus">現在、音声認識は停止中です</div>
         <div class="transcript-box" id="transcriptBox"></div>
       </div>
 
@@ -1312,21 +1452,21 @@
         id: 'worker',
         title: '作業者のお名前は？',
         prompt: 'お名前を教えてください。',
-        sub: '苗字やフルネーム、または番号（例：「1番」「5番」）で声に出すか、下のボタンから選んでください。',
+        sub: '💡「1番」「5番」のように「番」をつけて言うと認識しやすいです（名前・ボタンタップもOK）',
         type: 'worker'
       },
       {
         id: 'process',
         title: 'どの製品（品番）を作業しましたか？',
         prompt: 'ライン工程名を教えてください。',
-        sub: 'よく使う工程の番号（1番〜8番）か、下の「品番グループ」から少しずつ絞り込めます（声で「品番」→「外観」→「あり」のように続けて絞れます）。',
+        sub: '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（製品名・ボタンタップもOK）',
         type: 'process'
       },
       {
         id: 'shiftMin',
         title: 'シフト時間は？（時間・分 どちらでもOK）',
         prompt: 'シフト時間は何時間、または何分ですか？',
-        sub: '「240分」「4時間」「1時間半」「2時間30分」どれでも自動で分に変換して記録します。',
+        sub: '💡「2時間」「120分」「1時間半」のように「時間」や「分」をつけて言うと認識しやすいです',
         type: 'number',
         required: true,
         presets: [
@@ -1368,7 +1508,7 @@
         id: 'idleMin',
         title: '未作業時間（分）は？',
         prompt: '未作業時間は何分ですか？',
-        sub: '20分以上の場合は、あとで理由をお聞きします。',
+        sub: '💡「0分」「10分」「なし」のように「分」をつけて言うと認識しやすいです（20分以上は理由を確認）',
         type: 'number',
         required: false,
         presets: [0, 5, 10, 15, 20, 30]
@@ -1377,7 +1517,7 @@
         id: 'inspectionMin',
         title: '設備点検の時間（分）は？',
         prompt: '設備点検は何分ですか？',
-        sub: 'リーク機等の点検時間がある場合のみ入力（なければ空欄でOK）。',
+        sub: '💡「10分」「なし」のように「分」をつけて言うと認識しやすいです（なければ空欄でOK）',
         type: 'numberBlankable',
         required: false,
         presets: ['', 0, 5, 10, 15, 20]
@@ -1386,7 +1526,7 @@
         id: 'totalCount',
         title: '総合計（完成品＋不良）は何個？',
         prompt: '総合計は何個ですか？',
-        sub: '「370」「370個」どちらでもOKです（1〜10の小さい数は「1個」「5個」と付けると認識が安定します）。',
+        sub: '💡「370個」「500個」のように「個」をつけて言うと認識しやすいです',
         type: 'number',
         required: true,
         presets: []
@@ -1395,7 +1535,7 @@
         id: 'processDefect',
         title: '工廃数（加工不良）は何個？',
         prompt: '工廃数は何個ですか？',
-        sub: '',
+        sub: '💡「0個」「2個」「なし」のように「個」をつけて言うと認識しやすいです',
         type: 'number',
         required: false,
         presets: [0, 1, 2, 3, 5]
@@ -1404,7 +1544,7 @@
         id: 'materialDefect',
         title: '材廃数（材料不良）は何個？',
         prompt: '材廃数は何個ですか？',
-        sub: '',
+        sub: '💡「0個」「5個」「なし」のように「個」をつけて言うと認識しやすいです',
         type: 'number',
         required: false,
         presets: [0, 1, 2, 3, 5, 10]
@@ -1420,7 +1560,7 @@
         id: 'rework',
         title: '手直し・不具合の報告はありましたか？',
         prompt: '手直しや不具合の報告はありましたか？',
-        sub: '報告先の名前か番号（例：「1番」「7番」）を声で言うか、下のボタンから選んでください（なければ「なし」）。',
+        sub: '💡「1番」「7番」のように「番」をつけて言うと認識しやすいです（名前・なければ「なし」もOK）',
         type: 'rework'
       }
     ];
@@ -1546,13 +1686,20 @@
 
     function updateMicButtonLabel(listening) {
       const btn = document.getElementById('micBtn');
+      const st = document.getElementById('micStatus');
       if (!btn) return;
-      if (IS_MOBILE) {
-        btn.textContent = listening ? '🔴 聞いています…（タップで停止）' : '🎤 タップして声で答える';
+      if (listening) {
+        btn.innerHTML =
+          '<span class="mic-btn-main"><span class="rec-dot"></span>音声認識中… いま声で答えてください</span>' +
+          '<span class="mic-btn-sub">【聞き取り中】このまま話すと自動で入力されます（押すと停止）</span>';
       } else {
-        btn.textContent = listening ? '🔴 聞いています…' : '🎤 声で答える';
+        btn.innerHTML =
+          '<span class="mic-btn-main">🎤 音声認識するにはこのボタンを押してください</span>' +
+          '<span class="mic-btn-sub">【停止中】ボタンを押すと音声認識がはじまります</span>';
       }
       btn.classList.toggle('listening', !!listening);
+      btn.setAttribute('aria-pressed', listening ? 'true' : 'false');
+      if (st) st.classList.toggle('is-listening', !!listening);
     }
 
     function bindRecognitionHandlers(rec, recId) {
@@ -1565,9 +1712,8 @@
         isListening = true;
         recEndingNaturally = false;
         pendingMicRestart = false;
-      updateMicButtonLabel(false);
         updateMicButtonLabel(true);
-        document.getElementById('micStatus').textContent = '聞いています... お話しください';
+        document.getElementById('micStatus').textContent = '🔴 マイクがオンです（そのまま話してください）';
       };
       rec.onend = function () {
         if (recId !== activeRecId) return;
@@ -1576,14 +1722,12 @@
         updateMicButtonLabel(false);
         if (!IS_MOBILE && pendingMicRestart && !micPausedByUser && !document.getElementById('wizardCard').classList.contains('hidden')) {
           pendingMicRestart = false;
-          document.getElementById('micStatus').textContent = 'もう一度聞いています...';
+          document.getElementById('micStatus').textContent = '音声認識を再開しています...';
           setTimeout(function () { startMicSafe(false); }, 220);
           return;
         }
         pendingMicRestart = false;
-        document.getElementById('micStatus').textContent = IS_MOBILE
-          ? '上の大きなマイクボタンを押して話してください'
-          : 'マイクボタンを押して話してください';
+        document.getElementById('micStatus').textContent = '現在、音声認識は停止中です（下のボタン・キーボードでも入力できます）';
       };
       rec.onerror = function (e) {
         if (recId !== activeRecId) return;
@@ -1910,7 +2054,7 @@
         const m = calcMetrics(current);
         if (m.needsReason) {
           qTitle = '理由を教えてください（必須）';
-          qSub = '目標未達（80%以下・120%超）または未作業20分以上の理由を声で話してください。';
+          qSub = '💡 目標未達（80%以下・120%超）または未作業20分以上の理由を声で話してください';
           const parts = [];
           if (Number(current.idleMin) >= 20) parts.push('未作業時間が' + current.idleMin + '分です');
           if (m.ratePct !== null && m.ratePct <= 80) parts.push('達成率が' + m.ratePct + 'パーセントで80パーセント以下です');
@@ -1918,7 +2062,7 @@
           qPrompt = parts.join('。') + '。理由を教えてください。';
         } else {
           qTitle = '備考や依頼事項はありますか？';
-          qSub = '達成率は順調です。特に伝えることがなければ「なし」と言って次へ進めます。';
+          qSub = '💡 達成率は順調です。特になければ「なし」と言って次へ進めます';
           qPrompt = (m.ratePct !== null ? '達成率は' + m.ratePct + 'パーセントです。' : '') + '備考や依頼事項はありますか？';
         }
       }
@@ -2324,20 +2468,20 @@
         const isGenpin = items.some(function (x) { return x.detail.indexOf('現品票') >= 0; });
         if (isGenpin) {
           qEl.textContent = '「' + procGroupFilter + ' / ' + procWorkFilter + '」現品票はありますか？';
-          sEl.textContent = '③ 声で「あり」「なし」（または「はい」「いいえ」「1番」「2番」）で選んでください。';
+          sEl.textContent = '💡「あり」「なし」、または「1番」「2番」のように「番」をつけて言うと認識しやすいです';
         } else {
           qEl.textContent = '「' + procGroupFilter + ' / ' + procWorkFilter + '」の詳細は？';
-          sEl.textContent = '③ 詳細を声または番号で選んでください。';
+          sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（声・ボタンタップもOK）';
         }
       } else if (procGroupFilter) {
         qEl.textContent = '「' + procGroupFilter + '」のどの作業をしましたか？';
-        sEl.textContent = '② 作業内容を番号または声で言うか、下のボタンから選んでください。';
+        sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（作業名・ボタンタップもOK）';
       } else if (procTextFilters.length > 0) {
         qEl.textContent = '絞り込んだ候補から選んでください';
-        sEl.textContent = '番号を声で言うか、続きの言葉・タップで選んでください（やり直すなら「リセット」）。';
+        sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（やり直すなら「リセット」）';
       } else {
         qEl.textContent = 'どの製品（品番）を作業しましたか？';
-        sEl.textContent = '① 製品名または番号（1番〜）を声で言うか、下のボタンから選んでください。';
+        sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（製品名・ボタンタップもOK）';
       }
     }
 
