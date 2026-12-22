@@ -1056,7 +1056,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.4</span>
+      <span class="badge" id="verBadge">v3.5</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1129,7 +1129,7 @@
       <div class="actions">
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-secondary" id="prevBtn" onclick="prevStep()">← 戻る</button>
-          <button class="btn btn-danger hidden" id="cancelExtraBtn" style="font-size:0.95rem; padding:11px 16px;" onclick="cancelExtraProcess()">✖ 追加をやめて確認へ戻る</button>
+          <button class="btn btn-danger" id="cancelExtraBtn" style="font-size:0.95rem; padding:11px 16px;" onclick="cancelExtraProcess()">✖ 追加をやめて確認へ戻る</button>
         </div>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">次へ →</button>
@@ -1821,8 +1821,10 @@
       document.getElementById('currentMeta').textContent = queue.length > 0 ? ('入力済み: ' + queue.length + '工程') : '';
       const cancelBtn = document.getElementById('cancelExtraBtn');
       if (cancelBtn) {
-        cancelBtn.classList.toggle('hidden', queue.length === 0);
-        cancelBtn.textContent = editingIndex >= 0 ? '✖ やり直しをやめて確認へ戻る' : '✖ 追加をやめて確認へ戻る';
+        cancelBtn.classList.remove('hidden');
+        cancelBtn.textContent = queue.length > 0
+          ? '✖ 今回の追加をやめる（確認画面へ）'
+          : '✖ 今回の追加をやめる';
       }
       document.getElementById('prevBtn').disabled = stepIndex <= 1;
       const dp = document.getElementById('inlineDatePicker');
@@ -2553,7 +2555,7 @@
     // ===== 音声回答の解析 =====
     function handleVoiceResult(text) {
       const norm = normalizeText(text);
-      if (queue.length > 0 && /^(きゃんせる|キャンセル|ついかをやめる|追加をやめる|追加キャンセル|かくにんがめんへ|確認画面へ|やめる)$/.test(norm)) {
+      if (/^(きゃんせる|キャンセル|こんかいのついかをやめる|今回の追加をやめる|ついかをやめる|追加をやめる|追加キャンセル|かくにんがめんへ|確認画面へ|にゅうりょくをやめる|入力をやめる)$/.test(norm)) {
         cancelExtraProcess();
         return;
       }
