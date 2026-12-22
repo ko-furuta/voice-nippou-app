@@ -1056,7 +1056,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.3</span>
+      <span class="badge" id="verBadge">v3.4</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1127,7 +1127,10 @@
       <div class="chips" id="chipsArea"></div>
 
       <div class="actions">
-        <button class="btn btn-secondary" id="prevBtn" onclick="prevStep()">← 戻る</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-secondary" id="prevBtn" onclick="prevStep()">← 戻る</button>
+          <button class="btn btn-danger hidden" id="cancelExtraBtn" style="font-size:0.95rem; padding:11px 16px;" onclick="cancelExtraProcess()">✖ 追加をやめて確認へ戻る</button>
+        </div>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-primary" id="nextBtn" onclick="nextStep()">次へ →</button>
         </div>
@@ -1816,6 +1819,11 @@
       document.getElementById('stepLabel').textContent = 'ステップ ' + stepIndex + ' / ' + (STEPS.length - 1);
       document.getElementById('progressFill').style.width = ((stepIndex / (STEPS.length - 1)) * 100) + '%';
       document.getElementById('currentMeta').textContent = queue.length > 0 ? ('入力済み: ' + queue.length + '工程') : '';
+      const cancelBtn = document.getElementById('cancelExtraBtn');
+      if (cancelBtn) {
+        cancelBtn.classList.toggle('hidden', queue.length === 0);
+        cancelBtn.textContent = editingIndex >= 0 ? '✖ やり直しをやめて確認へ戻る' : '✖ 追加をやめて確認へ戻る';
+      }
       document.getElementById('prevBtn').disabled = stepIndex <= 1;
       const dp = document.getElementById('inlineDatePicker');
       if (dp) dp.value = current.date || INIT_DATA.todayStr;
@@ -2545,6 +2553,10 @@
     // ===== 音声回答の解析 =====
     function handleVoiceResult(text) {
       const norm = normalizeText(text);
+      if (queue.length > 0 && /^(きゃんせる|キャンセル|ついかをやめる|追加をやめる|追加キャンセル|かくにんがめんへ|確認画面へ|やめる)$/.test(norm)) {
+        cancelExtraProcess();
+        return;
+      }
       if (/^(もどる|戻る|やりなおし|やり直し|まえへ|前へ|ちがう|違う|ちがいます|違います|まちがい|間違い)$/.test(norm)) {
         prevStep();
         return;
@@ -2843,6 +2855,17 @@
       if (targetIdx >= 1 && targetIdx < STEPS.length) {
         stepIndex = targetIdx;
         renderStep(!IS_MOBILE);
+      }
+    }
+
+    function cancelExtraProcess() {
+      stopMicCleanly();
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      editingIndex = -1;
+      if (queue.length > 0) {
+        showReview();
+      } else {
+        showOnly('startCard');
       }
     }
 
