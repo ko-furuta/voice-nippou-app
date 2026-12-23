@@ -1193,7 +1193,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.9</span>
+      <span class="badge" id="verBadge">v3.10</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1434,6 +1434,54 @@
     let WORKER_TOP_PROCESSES = {};
     let displayedProcessList = [];
     let WORKER_ALIASES = {};
+
+    const CUSTOM_REASONS_KEY = 'voice_nippou_custom_reasons_v1';
+
+    function isShippingPrepProcess(procName) {
+      return String(procName || '').indexOf('出荷準備') >= 0;
+    }
+
+    function isStepSkippedForCurrent(idx) {
+      if (!isShippingPrepProcess(current && current.process)) return false;
+      // 出荷準備は「シフト時間(3)」「総合計(6)」のみ質問し、未作業(4)・設備点検(5)・工廃(7)・材廃(8)・理由(9)・報告先(10)をスキップ
+      return idx === 4 || idx === 5 || idx >= 7;
+    }
+
+    function getLocalCustomReasons() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_REASONS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr.filter(function (x) { return typeof x === 'string' && x.trim(); }) : [];
+      } catch (e) { return []; }
+    }
+
+    function saveLocalCustomReason(text) {
+      const cleaned = String(text || '').trim();
+      if (!cleaned || isNoneWord(normalizeText(cleaned))) return;
+      if (ALLOWED_REASONS.indexOf(cleaned) === -1) {
+        ALLOWED_REASONS.push(cleaned);
+      }
+      try {
+        const arr = getLocalCustomReasons();
+        if (arr.indexOf(cleaned) === -1) {
+          arr.unshift(cleaned);
+          localStorage.setItem(CUSTOM_REASONS_KEY, JSON.stringify(arr.slice(0, 50)));
+        }
+      } catch (e) {}
+    }
+
+    function getAllReasonChoices() {
+      const seen = {};
+      const list = [];
+      ALLOWED_REASONS.concat(getLocalCustomReasons()).forEach(function (r) {
+        const s = String(r || '').trim();
+        if (s && !seen[s]) {
+          seen[s] = true;
+          list.push(s);
+        }
+      });
+      return list;
+    }
 
     function matchAllowedReason(text) {
       const q = normalizeText(text);
@@ -2036,8 +2084,16 @@
       pendingMicRestart = false;
       const step = STEPS[stepIndex];
       if (step && step.id !== 'process') switchTimingKey(step.id);
-      document.getElementById('stepLabel').textContent = 'ステップ ' + stepIndex + ' / ' + (STEPS.length - 1);
-      document.getElementById('progressFill').style.width = ((stepIndex / (STEPS.length - 1)) * 100) + '%';
+      const isShipping = isShippingPrepProcess(current && current.process);
+      if (isShipping && stepIndex >= 2) {
+        const shipMap = { 2: 2, 3: 3, 6: 4 };
+        const sCur = shipMap[stepIndex] || stepIndex;
+        document.getElementById('stepLabel').textContent = 'ステップ ' + sCur + ' / 4（出荷準備ショートカット）';
+        document.getElementById('progressFill').style.width = ((sCur / 4) * 100) + '%';
+      } else {
+        document.getElementById('stepLabel').textContent = 'ステップ ' + stepIndex + ' / ' + (STEPS.length - 1);
+        document.getElementById('progressFill').style.width = ((stepIndex / (STEPS.length - 1)) * 100) + '%';
+      }
       document.getElementById('currentMeta').textContent = queue.length > 0 ? ('入力済み: ' + queue.length + '工程') : '';
       const cancelBtn = document.getElementById('cancelExtraBtn');
       if (cancelBtn) {
@@ -2056,8 +2112,8 @@
       if (current.worker) pills.push({ label: '作業者', val: current.worker, step: 1 });
       if (current.process) pills.push({ label: '工程', val: current.process, step: 2 });
       if (current.shiftMin !== '') pills.push({ label: 'シフト', val: current.shiftMin + '分', step: 3 });
-      if (stepIndex > 4) pills.push({ label: '未作業', val: (current.idleMin || 0) + '分', step: 4 });
-      if (stepIndex > 5) pills.push({ label: '設備点検', val: (current.inspectionMin !== '' ? current.inspectionMin + '分' : 'なし'), step: 5 });
+      if (stepIndex > 4 && !isShipping) pills.push({ label: '未作業', val: (current.idleMin || 0) + '分', step: 4 });
+      if (stepIndex > 5 && !isShipping) pills.push({ label: '設備点検', val: (current.inspectionMin !== '' ? current.inspectionMin + '分' : 'なし'), step: 5 });
       if (current.totalCount !== '') pills.push({ label: '総合計', val: current.totalCount + '個', step: 6 });
       if (stepIndex > 7) pills.push({ label: '工廃', val: (current.processDefect || 0) + '個', step: 7 });
       if (stepIndex > 8) pills.push({ label: '材廃', val: (current.materialDefect || 0) + '個', step: 8 });
@@ -2130,7 +2186,7 @@
         const m = calcMetrics(current);
         if (m.needsReason) {
           qTitle = '理由を教えてください（必須）';
-          qSub = '💡 目標未達（80%以下・120%超）または未作業20分以上の理由を声で話してください';
+          qSub = '💡 番号（「1番」「2番」等）か声・手入力で回答してください（新しく手入力した理由は次回から候補に追加されます）';
           const parts = [];
           if (Number(current.idleMin) >= 20) parts.push('未作業時間が' + current.idleMin + '分です');
           if (m.ratePct !== null && m.ratePct <= 80) parts.push('達成率が' + m.ratePct + 'パーセントで80パーセント以下です');
@@ -2138,11 +2194,14 @@
           qPrompt = parts.join('。') + '。理由を教えてください。';
         } else {
           qTitle = '備考や依頼事項はありますか？';
-          qSub = '💡 達成率は順調です。特になければ「なし」と言って次へ進めます';
+          qSub = '💡 達成率は順調です。特になければ「なし」、入力する場合は番号・声・手入力で回答できます';
           qPrompt = (m.ratePct !== null ? '達成率は' + m.ratePct + 'パーセントです。' : '') + '備考や依頼事項はありますか？';
         }
       }
 
+      if (isShipping && step.id === 'totalCount') {
+        qSub = '💡 出荷準備のため、この入力が終わるとそのまま完了します（「1個」「2個」のように「個」をつけると認識しやすいです）';
+      }
       document.getElementById('questionText').textContent = qTitle;
       document.getElementById('questionSub').textContent = qSub;
       document.getElementById('transcriptBox').classList.remove('visible', 'big-confirm');
@@ -2179,7 +2238,23 @@
       } else if (step.type === 'number' || step.type === 'numberBlankable') {
         const val = current[step.id] !== undefined && current[step.id] !== null ? current[step.id] : '';
         inputRow.innerHTML = '<input type="number" id="mainInput" inputmode="numeric" placeholder="数字を入力（または声で回答）" value="' + escapeHtml(String(val)) + '">';
-        (step.presets || []).forEach(function (p) {
+        let stepPresets = step.presets || [];
+        if (isShipping && step.id === 'shiftMin') {
+          stepPresets = [
+            { label: '5分', val: 5 },
+            { label: '10分', val: 10 },
+            { label: '15分', val: 15 },
+            { label: '20分', val: 20 },
+            { label: '25分', val: 25 },
+            { label: '30分', val: 30 },
+            { label: '40分', val: 40 },
+            { label: '45分', val: 45 },
+            { label: '1時間 (60分)', val: 60 }
+          ];
+        } else if (isShipping && step.id === 'totalCount') {
+          stepPresets = [1, 2, 3, 4, 5, 6, 8, 10];
+        }
+        stepPresets.forEach(function (p) {
           const isObj = p && typeof p === 'object';
           const pVal = isObj ? p.val : p;
           const label = isObj ? p.label : (pVal === '' ? 'なし（空欄）' : (pVal === 0 ? '0（なし）' : String(pVal)));
@@ -2193,17 +2268,16 @@
         inputRow.innerHTML =
           '<textarea id="mainInput" rows="2" placeholder="理由・その他依頼事項">' + escapeHtml(current.reason) + '</textarea>' +
           '<input type="text" id="remarksInput" placeholder="備考（任意）" value="' + escapeHtml(current.remarks) + '" style="max-width:220px;">';
-        const quickReasons = ['なし'].concat(ALLOWED_REASONS.slice(0, 14));
-        quickReasons.forEach(function (r) {
-          addChip(chipsArea, r, function () {
-            if (r === 'なし') {
-              document.getElementById('mainInput').value = '';
-              nextStep();
-            } else {
-              const el = document.getElementById('mainInput');
-              el.value = r;
-            }
-          }, false);
+        addChip(chipsArea, 'なし（次へ）', function () {
+          document.getElementById('mainInput').value = '';
+          nextStep();
+        }, false);
+        const allReasons = getAllReasonChoices();
+        allReasons.forEach(function (r, idx) {
+          addChip(chipsArea, (idx + 1) + '. ' + r, function () {
+            document.getElementById('mainInput').value = r;
+            nextStep();
+          }, current.reason === r);
         });
       } else if (step.type === 'rework') {
         inputRow.innerHTML =
@@ -2981,6 +3055,17 @@
             return;
           }
         }
+        // 番号指定（例：「1番」「5番」）なら候補リストから即確定
+        const reasonList = getAllReasonChoices();
+        const rNoSuffix = norm.replace(/(番目|ばんめ|番|ばん|号|ごう)$/, '');
+        const rNumMatch = rNoSuffix.match(/^(\d{1,2})$/);
+        const rKanji = rNumMatch ? Number(rNumMatch[1]) : ((/(番目|ばんめ|番|ばん|号|ごう)$/.test(norm)) ? parseNumberFromSpeech(rNoSuffix) : null);
+        if (rKanji !== null && rKanji >= 1 && rKanji <= reasonList.length) {
+          el.value = reasonList[rKanji - 1];
+          document.getElementById('transcriptBox').textContent = '✅ 「' + el.value + '」を選択！';
+          setTimeout(nextStep, 280);
+          return;
+        }
         // 追記せず上書き（入れ替え）する
         el.value = text;
         document.getElementById('transcriptBox').textContent =
@@ -3025,6 +3110,7 @@
       if (step.type === 'reason') {
         current.reason = document.getElementById('mainInput').value.trim();
         current.remarks = document.getElementById('remarksInput').value.trim();
+        if (current.reason) saveLocalCustomReason(current.reason);
         return true;
       }
       const val = document.getElementById('mainInput').value.trim();
@@ -3065,8 +3151,23 @@
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (!readCurrentInputToState()) return;
 
-      if (stepIndex < STEPS.length - 1) {
-        stepIndex++;
+      if (isShippingPrepProcess(current && current.process)) {
+        // 出荷準備は未入力のスキップ項目をクリーンな既定値にしておく
+        current.idleMin = 0;
+        current.inspectionMin = '';
+        current.processDefect = 0;
+        current.materialDefect = 0;
+        current.reason = '';
+        current.remarks = '';
+        current.reworkDate = '';
+        current.reportTo = '';
+      }
+      let nextIdx = stepIndex + 1;
+      while (nextIdx < STEPS.length && isStepSkippedForCurrent(nextIdx)) {
+        nextIdx++;
+      }
+      if (nextIdx < STEPS.length) {
+        stepIndex = nextIdx;
         renderStep(true);
       } else {
         if (editingIndex >= 0 && editingIndex < queue.length) {
@@ -3107,7 +3208,11 @@
       stopMicCleanly();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (stepIndex > 1) {
-        stepIndex--;
+        let prevIdx = stepIndex - 1;
+        while (prevIdx > 1 && isStepSkippedForCurrent(prevIdx)) {
+          prevIdx--;
+        }
+        stepIndex = prevIdx;
         renderStep(false);
       }
     }
@@ -3249,6 +3354,7 @@
         alert('シフト時間と総合計を入力してください。');
         return;
       }
+      if (rec.reason) saveLocalCustomReason(rec.reason);
       queue[editingIndex] = rec;
       editingIndex = -1;
       showReview();
@@ -3287,16 +3393,25 @@
           telemetry: telemetryPayload,
           records: queue.map(function (r) {
             const copy = Object.assign({}, r);
-            if (copy.reason && ALLOWED_REASONS.indexOf(copy.reason) === -1) {
-              const matchedR = matchAllowedReason(copy.reason);
-              if (matchedR) {
-                if (copy.reason !== matchedR) {
-                  copy.remarks = copy.remarks ? (copy.remarks + ' / ' + copy.reason) : copy.reason;
+            if (copy.reason) {
+              saveLocalCustomReason(copy.reason);
+              const serverReasons = (INIT_DATA && Array.isArray(INIT_DATA.allowedReasons)) ? INIT_DATA.allowedReasons : [];
+              if (serverReasons.indexOf(copy.reason) === -1) {
+                if (INIT_DATA && INIT_DATA.supportsAutoLearnReasons) {
+                  // Code.gs v3.3+ 側で「ﾃﾞｰﾀ」シートY列へ自動追加してからJ列へ安全登録する
+                  if (serverReasons.indexOf(copy.reason) === -1) serverReasons.push(copy.reason);
+                } else {
+                  const matchedR = matchAllowedReason(copy.reason);
+                  if (matchedR && serverReasons.indexOf(matchedR) >= 0) {
+                    if (copy.reason !== matchedR) {
+                      copy.remarks = copy.remarks ? (copy.remarks + ' / ' + copy.reason) : copy.reason;
+                    }
+                    copy.reason = matchedR;
+                  } else {
+                    copy.remarks = copy.remarks ? (copy.remarks + ' / ' + copy.reason) : copy.reason;
+                    copy.reason = '';
+                  }
                 }
-                copy.reason = matchedR;
-              } else {
-                copy.remarks = copy.remarks ? (copy.remarks + ' / ' + copy.reason) : copy.reason;
-                copy.reason = '';
               }
             }
             if (copy.reportTo && ALLOWED_REPORT_TO.indexOf(copy.reportTo) === -1) {
