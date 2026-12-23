@@ -1104,15 +1104,15 @@
       transform: translateY(-1px);
     }
     .mic-btn.listening {
-      background: #e85d7c !important;
-      border: 3px solid #d94869 !important;
+      background: #d92b5c !important;
+      border: 3px solid #b81d4a !important;
       color: #ffffff !important;
-      box-shadow: 0 0 0 0 rgba(232, 93, 124, 0.48), 0 8px 22px rgba(232, 93, 124, 0.28) !important;
-      animation: micPulseStrong 1.35s infinite !important;
+      box-shadow: 0 0 0 0 rgba(217, 43, 92, 0.52), 0 8px 24px rgba(217, 43, 92, 0.34) !important;
+      animation: micPulseStrong 1.3s infinite !important;
     }
     .mic-btn.listening:hover {
-      background: #df4c6d !important;
-      border-color: #c83b5c !important;
+      background: #c42150 !important;
+      border-color: #9f1239 !important;
     }
     .mic-btn-main {
       display: inline-flex;
@@ -1142,9 +1142,9 @@
       flex-shrink: 0;
     }
     @keyframes micPulseStrong {
-      0% { box-shadow: 0 0 0 0 rgba(232, 93, 124, 0.48), 0 8px 22px rgba(232, 93, 124, 0.28); }
-      70% { box-shadow: 0 0 0 15px rgba(232, 93, 124, 0), 0 8px 22px rgba(232, 93, 124, 0.28); }
-      100% { box-shadow: 0 0 0 0 rgba(232, 93, 124, 0), 0 8px 22px rgba(232, 93, 124, 0.28); }
+      0% { box-shadow: 0 0 0 0 rgba(217, 43, 92, 0.52), 0 8px 24px rgba(217, 43, 92, 0.34); }
+      70% { box-shadow: 0 0 0 16px rgba(217, 43, 92, 0), 0 8px 24px rgba(217, 43, 92, 0.34); }
+      100% { box-shadow: 0 0 0 0 rgba(217, 43, 92, 0), 0 8px 24px rgba(217, 43, 92, 0.34); }
     }
     @keyframes recBlink {
       0%, 100% { opacity: 1; transform: scale(1); }
@@ -1157,7 +1157,7 @@
       text-align: center !important;
     }
     .mic-status.is-listening {
-      color: #d94869 !important;
+      color: #be185d !important;
     }
     .transcript-box {
       width: 100% !important;
@@ -1193,7 +1193,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.7</span>
+      <span class="badge" id="verBadge">v3.8</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
