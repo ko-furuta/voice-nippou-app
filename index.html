@@ -1104,15 +1104,15 @@
       transform: translateY(-1px);
     }
     .mic-btn.listening {
-      background: #dc2626 !important;
-      border: 3px solid #991b1b !important;
+      background: #e85d7c !important;
+      border: 3px solid #d94869 !important;
       color: #ffffff !important;
-      box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55), 0 8px 24px rgba(220, 38, 38, 0.34) !important;
-      animation: micPulseStrong 1.25s infinite !important;
+      box-shadow: 0 0 0 0 rgba(232, 93, 124, 0.48), 0 8px 22px rgba(232, 93, 124, 0.28) !important;
+      animation: micPulseStrong 1.35s infinite !important;
     }
     .mic-btn.listening:hover {
-      background: #b91c1c !important;
-      border-color: #7f1d1d !important;
+      background: #df4c6d !important;
+      border-color: #c83b5c !important;
     }
     .mic-btn-main {
       display: inline-flex;
@@ -1136,15 +1136,15 @@
       width: 18px;
       height: 18px;
       border-radius: 50%;
-      background: #fef08a;
-      box-shadow: 0 0 0 4px rgba(254, 240, 138, 0.35);
-      animation: recBlink 0.9s infinite ease-in-out;
+      background: #ffffff;
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.32);
+      animation: recBlink 0.95s infinite ease-in-out;
       flex-shrink: 0;
     }
     @keyframes micPulseStrong {
-      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55), 0 8px 24px rgba(220, 38, 38, 0.34); }
-      70% { box-shadow: 0 0 0 16px rgba(220, 38, 38, 0), 0 8px 24px rgba(220, 38, 38, 0.34); }
-      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0), 0 8px 24px rgba(220, 38, 38, 0.34); }
+      0% { box-shadow: 0 0 0 0 rgba(232, 93, 124, 0.48), 0 8px 22px rgba(232, 93, 124, 0.28); }
+      70% { box-shadow: 0 0 0 15px rgba(232, 93, 124, 0), 0 8px 22px rgba(232, 93, 124, 0.28); }
+      100% { box-shadow: 0 0 0 0 rgba(232, 93, 124, 0), 0 8px 22px rgba(232, 93, 124, 0.28); }
     }
     @keyframes recBlink {
       0%, 100% { opacity: 1; transform: scale(1); }
@@ -1157,7 +1157,7 @@
       text-align: center !important;
     }
     .mic-status.is-listening {
-      color: #dc2626 !important;
+      color: #d94869 !important;
     }
     .transcript-box {
       width: 100% !important;
@@ -1193,7 +1193,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.6</span>
+      <span class="badge" id="verBadge">v3.7</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
