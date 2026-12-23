@@ -1193,7 +1193,7 @@
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.8</span>
+      <span class="badge" id="verBadge">v3.9</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1353,6 +1353,79 @@
     let editingIndex = -1;
     let current = {};
     let stepIndex = 0;
+
+    // ===== 開発者向けサイレント所要時間計測（作業者の画面には一切表示しない） =====
+    let telemetry = null;
+
+    function resetTelemetry() {
+      telemetry = {
+        sessionStartedAt: Date.now(),
+        activeKey: null,
+        activeStartedAt: 0,
+        stepMs: {},
+        procStageMs: {},
+        backCount: 0,
+        voiceHits: 0,
+        voiceMisses: 0,
+        stepMisses: {}
+      };
+    }
+
+    function flushActiveTiming() {
+      if (!telemetry || !telemetry.activeKey || !telemetry.activeStartedAt) return;
+      const elapsed = Math.max(0, Date.now() - telemetry.activeStartedAt);
+      const key = telemetry.activeKey;
+      if (key.indexOf('proc:') === 0) {
+        const sub = key.slice(5);
+        telemetry.procStageMs[sub] = (telemetry.procStageMs[sub] || 0) + elapsed;
+        telemetry.stepMs.process = (telemetry.stepMs.process || 0) + elapsed;
+      } else {
+        telemetry.stepMs[key] = (telemetry.stepMs[key] || 0) + elapsed;
+      }
+      telemetry.activeStartedAt = Date.now();
+    }
+
+    function switchTimingKey(newKey) {
+      if (!telemetry) resetTelemetry();
+      flushActiveTiming();
+      telemetry.activeKey = newKey;
+      telemetry.activeStartedAt = Date.now();
+    }
+
+    function recordVoiceMiss(stepId) {
+      if (!telemetry) return;
+      telemetry.voiceMisses++;
+      const k = stepId || (STEPS[stepIndex] ? STEPS[stepIndex].id : 'other');
+      telemetry.stepMisses[k] = (telemetry.stepMisses[k] || 0) + 1;
+    }
+
+    function buildTelemetryPayload() {
+      if (!telemetry) return null;
+      flushActiveTiming();
+      const round1 = function (ms) { return Math.round((Number(ms || 0) / 1000) * 10) / 10; };
+      const totalSec = round1(Math.max(0, Date.now() - telemetry.sessionStartedAt));
+      const stepSec = {};
+      ['worker', 'process', 'shiftMin', 'idleMin', 'inspectionMin', 'totalCount', 'processDefect', 'materialDefect', 'reason', 'rework', 'review'].forEach(function (k) {
+        stepSec[k] = round1(telemetry.stepMs[k] || 0);
+      });
+      const procStageSec = {
+        product: round1(telemetry.procStageMs.product || 0),
+        work: round1(telemetry.procStageMs.work || 0),
+        detail: round1(telemetry.procStageMs.detail || 0)
+      };
+      const verEl = document.getElementById('verBadge');
+      return {
+        appVersion: verEl ? verEl.textContent.trim() : 'v3.9',
+        device: IS_MOBILE ? 'スマホ' : 'PC',
+        totalSec: totalSec,
+        stepSec: stepSec,
+        procStageSec: procStageSec,
+        backCount: telemetry.backCount || 0,
+        voiceHits: telemetry.voiceHits || 0,
+        voiceMisses: telemetry.voiceMisses || 0,
+        stepMisses: Object.assign({}, telemetry.stepMisses || {})
+      };
+    }
 
     // すべて接続先GAS APIから動的取得（公開HTMLには社名・個人名・URLを一切保持しない）
     let ALLOWED_REASONS = [];
@@ -1738,6 +1811,7 @@
           return;
         }
         if (!IS_MOBILE && e.error === 'no-speech' && !micPausedByUser && noSpeechRetries < 2 && !document.getElementById('wizardCard').classList.contains('hidden')) {
+          recordVoiceMiss();
           noSpeechRetries++;
           pendingMicRestart = true;
           document.getElementById('micStatus').textContent = '声が聞き取れませんでした。もう一度お話しください...';
@@ -1880,6 +1954,7 @@
 
     // ===== フロー制御 =====
     function startSession() {
+      resetTelemetry();
       queue = [];
       current = createEmptyRecord(INIT_DATA.todayStr, '');
       stepIndex = 1; // 日付は今日を初期セットし、作業者名から即スタート
@@ -1960,6 +2035,7 @@
       noSpeechRetries = 0;
       pendingMicRestart = false;
       const step = STEPS[stepIndex];
+      if (step && step.id !== 'process') switchTimingKey(step.id);
       document.getElementById('stepLabel').textContent = 'ステップ ' + stepIndex + ' / ' + (STEPS.length - 1);
       document.getElementById('progressFill').style.width = ((stepIndex / (STEPS.length - 1)) * 100) + '%';
       document.getElementById('currentMeta').textContent = queue.length > 0 ? ('入力済み: ' + queue.length + '工程') : '';
@@ -2463,6 +2539,7 @@
       const sEl = document.getElementById('questionSub');
       if (!qEl || !sEl) return;
       if (procGroupFilter && procWorkFilter) {
+        switchTimingKey('proc:detail');
         const wb = buildWorkBucketsForGroup(procGroupFilter);
         const items = (wb.buckets && wb.buckets[procWorkFilter]) || [];
         const isGenpin = items.some(function (x) { return x.detail.indexOf('現品票') >= 0; });
@@ -2474,12 +2551,14 @@
           sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（声・ボタンタップもOK）';
         }
       } else if (procGroupFilter) {
+        switchTimingKey('proc:work');
         qEl.textContent = '「' + procGroupFilter + '」のどの作業をしましたか？';
         sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（作業名・ボタンタップもOK）';
       } else if (procTextFilters.length > 0) {
         qEl.textContent = '絞り込んだ候補から選んでください';
         sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（やり直すなら「リセット」）';
       } else {
+        switchTimingKey('proc:product');
         qEl.textContent = 'どの製品（品番）を作業しましたか？';
         sEl.textContent = '💡「1番」「2番」のように「番」をつけて言うと認識しやすいです（製品名・ボタンタップもOK）';
       }
@@ -2698,6 +2777,7 @@
 
     // ===== 音声回答の解析 =====
     function handleVoiceResult(text) {
+      if (telemetry) telemetry.voiceHits++;
       const norm = normalizeText(text);
       if (/^(きゃんせる|キャンセル|こんかいのついかをやめる|今回の追加をやめる|ついかをやめる|追加をやめる|追加キャンセル|かくにんがめんへ|確認画面へ|にゅうりょくをやめる|入力をやめる)$/.test(norm)) {
         cancelExtraProcess();
@@ -2763,6 +2843,7 @@
           renderWorkerChips('');
           document.getElementById('transcriptBox').textContent =
             '聞き取り：「' + text + '」に一致する作業者が見つかりませんでした。もう一度お話しください（苗字または番号でもOK）';
+          recordVoiceMiss('worker');
           scheduleMicRestart(250);
         }
         return;
@@ -2822,6 +2903,7 @@
           }
           document.getElementById('transcriptBox').textContent =
             '「' + procGroupFilter + '」の中に「' + text + '」に一致する工程が見つかりませんでした。番号（1番〜' + wb.workOrder.length + '番）または工程名でお話しください。';
+          recordVoiceMiss('process');
           scheduleMicRestart(250);
           return;
         }
@@ -2851,6 +2933,7 @@
 
         document.getElementById('transcriptBox').textContent =
           '聞き取り：「' + text + '」に一致する品番・工程が見つかりませんでした。下の品番グループをタップするか、番号でお話しください。';
+        recordVoiceMiss('process');
         scheduleMicRestart(250);
         return;
       }
@@ -2876,6 +2959,7 @@
         } else {
           document.getElementById('transcriptBox').textContent =
             '聞き取り：「' + text + '」から数字を読み取れませんでした。もう一度お話しください。';
+          recordVoiceMiss(step.id);
           scheduleMicRestart(250);
         }
         return;
@@ -2923,6 +3007,7 @@
           document.getElementById('reportToInput').value = '';
           document.getElementById('transcriptBox').textContent =
             '聞き取り：「' + text + '」に一致する報告先が見つかりませんでした。名前または番号（1番〜' + ALLOWED_REPORT_TO.length + '番）でもう一度お話しください。';
+          recordVoiceMiss('rework');
           scheduleMicRestart(250);
         }
         return;
@@ -2996,6 +3081,7 @@
     }
 
     function jumpToStep(targetIdx) {
+      if (telemetry) telemetry.backCount++;
       stopMicCleanly();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (targetIdx >= 1 && targetIdx < STEPS.length) {
@@ -3005,6 +3091,7 @@
     }
 
     function cancelExtraProcess() {
+      if (telemetry) telemetry.backCount++;
       stopMicCleanly();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       editingIndex = -1;
@@ -3016,6 +3103,7 @@
     }
 
     function prevStep() {
+      if (telemetry) telemetry.backCount++;
       stopMicCleanly();
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (stepIndex > 1) {
@@ -3025,6 +3113,7 @@
     }
 
     function showLoopCard() {
+      switchTimingKey('review');
       showOnly('loopCard');
       const last = queue[queue.length - 1];
       const m = calcMetrics(last);
@@ -3038,6 +3127,7 @@
     }
 
     function showReview() {
+      switchTimingKey('review');
       showOnly('reviewCard');
       document.getElementById('reviewTableWrap').innerHTML = buildCartTableHtml(true);
       speak('全' + queue.length + '件の内容を確認して、登録ボタンを押してください。', false);
@@ -3088,6 +3178,8 @@
     }
 
     function openRowEdit(idx) {
+      if (telemetry) telemetry.backCount++;
+      switchTimingKey('review');
       editingIndex = idx;
       const r = queue[idx];
       if (!r) return;
@@ -3163,6 +3255,7 @@
     }
 
     function redoRowByVoice() {
+      if (telemetry) telemetry.backCount++;
       if (editingIndex < 0 || editingIndex >= queue.length) { showReview(); return; }
       const r = queue[editingIndex];
       current = createEmptyRecord(r.date || INIT_DATA.todayStr, r.worker || '');
@@ -3186,10 +3279,12 @@
       btn.disabled = true;
       btn.textContent = '登録中...';
 
+      const telemetryPayload = buildTelemetryPayload();
       fetch(getApiUrl(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
+          telemetry: telemetryPayload,
           records: queue.map(function (r) {
             const copy = Object.assign({}, r);
             if (copy.reason && ALLOWED_REASONS.indexOf(copy.reason) === -1) {
