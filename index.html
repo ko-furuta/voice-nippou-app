@@ -1233,13 +1233,86 @@
         font-size: 1.05rem !important;
       }
     }
+    /* ===== v3.12 確認・登録画面の一本化＆カード内ワンクリック不具合報告・作業ボタン大型化 ===== */
+    .review-hero-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 14px 0 18px;
+    }
+    .review-big-btn {
+      padding: 18px 20px !important;
+      font-size: 1.18rem !important;
+      font-weight: 800 !important;
+      border-radius: 14px !important;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    }
+    .review-btn-report {
+      background: #fffbeb !important;
+      color: #b45309 !important;
+      border: 1.5px solid #fcd34d !important;
+      border-radius: 10px !important;
+      padding: 8px 13px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .review-btn-report:hover {
+      background: #fef3c7 !important;
+      border-color: #f59e0b !important;
+    }
+    .review-btn-report.has-report {
+      background: #fef2f2 !important;
+      color: #b91c1c !important;
+      border-color: #fca5a5 !important;
+    }
+    .inline-report-picker {
+      margin-top: 10px;
+      padding: 12px 14px;
+      background: #fffbeb;
+      border: 1.5px solid #fcd34d;
+      border-radius: 12px;
+    }
+    .inline-report-picker-title {
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #92400e;
+      margin-bottom: 8px;
+    }
+    .inline-report-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .chip-work-big {
+      padding: 13px 20px !important;
+      font-size: 1.12rem !important;
+      font-weight: 800 !important;
+      min-width: 150px;
+    }
+    @media (max-width: 640px) {
+      .review-hero-actions {
+        grid-template-columns: 1fr;
+      }
+      .review-big-btn {
+        font-size: 1.06rem !important;
+        padding: 15px 16px !important;
+      }
+      .chip-work-big {
+        min-width: 0;
+        flex: 1 1 45%;
+        padding: 12px 14px !important;
+        font-size: 1.02rem !important;
+      }
+    }
   </style>
 </head>
 <body>
   <header>
     <h1 id="appHeading">🎤 日報 音声入力</h1>
     <div class="header-meta">
-      <span class="badge" id="verBadge">v3.11</span>
+      <span class="badge" id="verBadge">v3.12</span>
       <span class="badge" id="sheetBadge">読み込み中...</span>
       <button class="toggle-btn" onclick="openSettings()">⚙️ 接続設定</button>
     </div>
@@ -1337,13 +1410,17 @@
       <div class="table-wrap" id="cartPreviewMini"></div>
     </div>
 
-    <!-- 最終確認・一括登録画面 -->
+    <!-- 最終確認・一括登録画面（1工程完了後の中間画面を統合） -->
     <div class="card hidden" id="reviewCard">
-      <h2 style="margin-top:0;">登録内容の最終確認</h2>
-      <p style="color:var(--muted); font-size:0.9rem;">
-        内容を確認し、問題なければ「スプレッドシートに登録する」を押してください。<br>
-        ※自動計算列（工廃率・良品数・達成率など）はスプレッドシート側で自動計算されます。
+      <h2 id="reviewHeading" style="margin-top:0;">入力内容の確認・登録</h2>
+      <p style="color:var(--muted); font-size:0.92rem; margin-bottom:10px;">
+        このまま別の工程を追加するか、内容を確認して「スプレッドシートに登録する」を押してください。<br>
+        ※手直し・不具合報告がある場合や直したい項目がある場合は、各カードのボタンから1クリックで追加・修正できます。
       </p>
+      <div class="review-hero-actions">
+        <button class="btn btn-primary review-big-btn" onclick="addAnotherProcess()">＋ 続けて別の工程を入力する</button>
+        <button class="btn btn-ok review-big-btn" id="submitBtnTop" onclick="submitAll()">📤 この内容でスプレッドシートに登録する</button>
+      </div>
       <div class="table-wrap" id="reviewTableWrap"></div>
       <div class="actions">
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1487,10 +1564,21 @@
       return String(procName || '').indexOf('出荷準備') >= 0;
     }
 
+    let openReportPickerIdx = -1;
+
     function isStepSkippedForCurrent(idx) {
-      if (!isShippingPrepProcess(current && current.process)) return false;
-      // 出荷準備は「シフト時間(3)」「総合計(6)」のみ質問し、未作業(4)・設備点検(5)・工廃(7)・材廃(8)・理由(9)・報告先(10)をスキップ
-      return idx === 4 || idx === 5 || idx >= 7;
+      if (isShippingPrepProcess(current && current.process)) {
+        // 出荷準備は「シフト時間(3)」「総合計(6)」のみ質問し、他をすべてスキップ
+        return idx === 4 || idx === 5 || idx >= 7;
+      }
+      // 報告先(10)は通常フローからスキップ（必要な時だけ確認画面のカードから1クリック追加）
+      if (idx === 10) return true;
+      // 理由・備考(9)は達成率が正常（80%超〜120%以下）かつ未作業20分未満なら自動スキップ
+      if (idx === 9) {
+        const m = calcMetrics(current);
+        return !m.needsReason;
+      }
+      return false;
     }
 
     function getLocalCustomReasons() {
@@ -2137,8 +2225,11 @@
         document.getElementById('stepLabel').textContent = 'ステップ ' + sCur + ' / 4（出荷準備ショートカット）';
         document.getElementById('progressFill').style.width = ((sCur / 4) * 100) + '%';
       } else {
-        document.getElementById('stepLabel').textContent = 'ステップ ' + stepIndex + ' / ' + (STEPS.length - 1);
-        document.getElementById('progressFill').style.width = ((stepIndex / (STEPS.length - 1)) * 100) + '%';
+        const mProg = stepIndex >= 6 ? calcMetrics(current) : { needsReason: false };
+        const totalSteps = (stepIndex === 9 || mProg.needsReason) ? 9 : 8;
+        const curStepNum = Math.min(stepIndex, totalSteps);
+        document.getElementById('stepLabel').textContent = 'ステップ ' + curStepNum + ' / ' + totalSteps;
+        document.getElementById('progressFill').style.width = ((curStepNum / totalSteps) * 100) + '%';
       }
       document.getElementById('currentMeta').textContent = queue.length > 0 ? ('入力済み: ' + queue.length + '工程') : '';
       const cancelBtn = document.getElementById('cancelExtraBtn');
@@ -2829,7 +2920,7 @@
           const num = displayedChoiceItems.length;
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'chip-top';
+          btn.className = 'chip-top chip-work-big';
           const suffix = isBranch ? ' ▶' : '';
           btn.textContent = num + '. ' + workKey + suffix;
           btn.onclick = function () {
@@ -3254,7 +3345,7 @@
           showReview();
         } else {
           queue.push(Object.assign({}, current));
-          showLoopCard();
+          showReview();
         }
       }
     }
@@ -3310,10 +3401,32 @@
     }
 
     function showReview() {
+      openReportPickerIdx = -1;
       switchTimingKey('review');
       showOnly('reviewCard');
+      const h = document.getElementById('reviewHeading');
+      if (h) h.textContent = '入力内容の確認・登録（現在 ' + queue.length + '工程）';
       document.getElementById('reviewTableWrap').innerHTML = buildCartTableHtml(true);
       speak('全' + queue.length + '件の内容を確認して、登録ボタンを押してください。', false);
+    }
+
+    function toggleInlineReportPicker(idx) {
+      openReportPickerIdx = (openReportPickerIdx === idx) ? -1 : idx;
+      document.getElementById('reviewTableWrap').innerHTML = buildCartTableHtml(true);
+    }
+
+    function setInlineReportTo(idx, who) {
+      const r = queue[idx];
+      if (!r) return;
+      if (who) {
+        r.reportTo = who;
+        r.reworkDate = r.reworkDate || r.date || (INIT_DATA && INIT_DATA.todayStr) || '';
+      } else {
+        r.reportTo = '';
+        r.reworkDate = '';
+      }
+      openReportPickerIdx = -1;
+      document.getElementById('reviewTableWrap').innerHTML = buildCartTableHtml(true);
     }
 
     function buildCartTableHtml(allowDelete) {
@@ -3322,13 +3435,31 @@
         const m = calcMetrics(r);
         const rateClass = m.needsReason ? 'review-rate-warn' : 'review-rate-ok';
         const rateText = m.ratePct !== null ? ('達成率 ' + m.ratePct + '%') : '目標未設定';
-        const notes = [r.reason, r.remarks, r.reportTo ? ('報告:' + r.reportTo) : ''].filter(Boolean).join(' ／ ');
+        const notes = [r.reason, r.remarks, r.reportTo ? ('📣 報告先:' + r.reportTo) : ''].filter(Boolean).join(' ／ ');
+        const reportBtnCls = 'review-btn-report' + (r.reportTo ? ' has-report' : '');
+        const reportBtnTxt = r.reportTo ? ('📣 報告:' + escapeHtml(r.reportTo)) : '📣 不具合報告を追加';
         const btns = allowDelete
-          ? '<div class="review-card-btns">' +
+          ? '<div class="review-card-btns" style="flex-wrap:wrap;">' +
+              '<button type="button" class="' + reportBtnCls + '" onclick="toggleInlineReportPicker(' + idx + ')">' + reportBtnTxt + '</button>' +
               '<button type="button" class="review-btn-edit" onclick="openRowEdit(' + idx + ')">✏️ 修正する</button>' +
               '<button type="button" class="review-btn-del" onclick="removeQueueRow(' + idx + ')">削除</button>' +
             '</div>'
           : '';
+        let pickerHtml = '';
+        if (allowDelete && openReportPickerIdx === idx) {
+          const chips = (ALLOWED_REPORT_TO || []).map(function (who, wIdx) {
+            const sel = r.reportTo === who ? ' selected' : '';
+            return '<button type="button" class="chip' + sel + '" onclick="setInlineReportTo(' + idx + ', ALLOWED_REPORT_TO[' + wIdx + '])">' + (wIdx + 1) + '. ' + escapeHtml(who) + '</button>';
+          }).join('');
+          const clearBtn = r.reportTo
+            ? '<button type="button" class="chip" style="border-color:#fca5a5;color:#b91c1c;" onclick="setInlineReportTo(' + idx + ', null)">✖ 報告を取り消す</button>'
+            : '';
+          pickerHtml =
+            '<div class="inline-report-picker">' +
+              '<div class="inline-report-picker-title">📣 手直し・不具合の報告先を1クリックで選んでください（報告日は当日を自動セット）</div>' +
+              '<div class="inline-report-chips">' + chips + clearBtn + '</div>' +
+            '</div>';
+        }
         html +=
           '<div class="review-card-item">' +
             '<div class="review-card-head">' +
@@ -3349,6 +3480,7 @@
               '<span>材廃 <strong>' + escapeHtml(String(r.materialDefect || 0)) + '</strong></span>' +
             '</div>' +
             (notes ? '<div class="review-notes">📝 ' + escapeHtml(notes) + '</div>' : '') +
+            pickerHtml +
           '</div>';
       });
       return html;
@@ -3460,8 +3592,10 @@
     // ===== スプレッドシート登録 =====
     function submitAll() {
       const btn = document.getElementById('submitBtn');
+      const btnTop = document.getElementById('submitBtnTop');
       btn.disabled = true;
       btn.textContent = '登録中...';
+      if (btnTop) { btnTop.disabled = true; btnTop.textContent = '登録中...'; }
 
       const telemetryPayload = buildTelemetryPayload();
       fetch(getApiUrl(), {
@@ -3510,6 +3644,7 @@
         .then(function (res) {
           btn.disabled = false;
           btn.textContent = '📤 スプレッドシートに登録する';
+          if (btnTop) { btnTop.disabled = false; btnTop.textContent = '📤 この内容でスプレッドシートに登録する'; }
           if (!res || res.ok === false) {
             throw new Error((res && res.error) || '登録に失敗しました');
           }
@@ -3527,6 +3662,7 @@
         .catch(function (err) {
           btn.disabled = false;
           btn.textContent = '📤 スプレッドシートに登録する';
+          if (btnTop) { btnTop.disabled = false; btnTop.textContent = '📤 この内容でスプレッドシートに登録する'; }
           alert('登録エラー: ' + (err.message || String(err)));
         });
     }
